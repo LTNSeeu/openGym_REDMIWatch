@@ -18,6 +18,7 @@ let conn = null
 let reqSeq = 0
 const pending = new Map()   // id -> { resolve, reject, timer }
 let lastStatus = null       // diagnosis 结果缓存 { status, at }（0=OK）
+let linkProbe = null
 
 function makeId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
@@ -68,6 +69,7 @@ function deliver(res) {
   if (typeof body === 'string') {
     try { body = JSON.parse(body) } catch (e) { body = null }
   }
+  if (body && typeof body === 'object') lastStatus = { status: 0, at: Date.now() }
   if (code >= 200 && code < 300) {
     if (!body || typeof body !== 'object') {
       p.reject(icError('系统通道响应不是有效 JSON', 502))
@@ -87,6 +89,7 @@ function icError(reason, code) {
 
 function failAll(reason, code) {
   const err = icError(reason, code)
+  err.icTransport = true
   for (const [, p] of pending) { clearTimeout(p.timer); p.reject(err) }
   pending.clear()
 }
@@ -155,9 +158,40 @@ export function probeIc() {
   })
 }
 
-// 通道是否已知可用：诊断过 OK 且未过期（2 分钟）；供状态展示用，不做硬门禁。
+// 最近有系统诊断或应用应答时，可以直接发请求。
 export function icUp() {
   return !!(lastStatus && lastStatus.status === 0 && Date.now() - lastStatus.at < 120000)
+}
+
+async function reconnectIc() {
+  if (linkProbe) return linkProbe
+  const probe = linkProbe = probeIc().catch(() => null)
+  try { return await probe }
+  finally { if (linkProbe === probe) linkProbe = null }
+}
+
+export async function icReadWithReconnect(path) {
+  const wasReady = icUp()
+  // Some older firmwares cannot diagnose a link that still answers requests.
+  if (!wasReady) await reconnectIc()
+  try {
+    return await icCall('GET', path)
+  } catch (e) {
+    if (!wasReady || !e.icTransport) throw e
+    const result = await reconnectIc()
+    if (!result || result.status !== 0) throw e
+    return icCall('GET', path)
+  }
+}
+
+function failRequest(id, error) {
+  const request = pending.get(id)
+  if (!request) return
+  pending.delete(id)
+  clearTimeout(request.timer)
+  lastStatus = null
+  error.icTransport = true
+  request.reject(error)
 }
 
 // 通道上发一个 hub 请求：2xx 解析 body（兼容对端回对象或 JSON 串），非 2xx 抛 err.code
@@ -170,24 +204,17 @@ export function icCall(method, path, body) {
   reqSeq += 1
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      pending.delete(id)
-      reject(icError('系统通道应答超时', 204))
+      failRequest(id, icError('系统通道应答超时', 204))
     }, TIMEOUT)
     pending.set(id, { resolve, reject, timer })
     try {
       c.send({
         data: { id: id, method: method, path: path, body: body == null ? null : body },
         success: () => { /* 送达即等应答（onmessage） */ },
-        fail: (data, code) => {
-          clearTimeout(timer)
-          pending.delete(id)
-          reject(icError('系统通道发送失败 ' + code, code))
-        }
+        fail: (data, code) => failRequest(id, icError('系统通道发送失败 ' + code, code))
       })
     } catch (e) {
-      clearTimeout(timer)
-      pending.delete(id)
-      reject(e)
+      failRequest(id, icError(e.message || '系统通道发送失败', e.code))
     }
   })
 }

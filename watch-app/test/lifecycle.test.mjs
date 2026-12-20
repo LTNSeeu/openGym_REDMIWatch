@@ -28,6 +28,7 @@ for (const [key, file] of PAGES) {
 const { sGet, sSet, getJSON, setJSON } = await import('../src/js/store')
 const { buildPlanCache, todayISO } = await import('../src/js/session')
 const { forgetRev, loadState } = await import('../src/js/hub')
+const { PHONE_REFRESH_MS, rememberPhoneConnection, takePhoneConfirmation } = await import('../src/js/connections')
 const homePages = []
 afterEach(() => {
   for (const p of homePages.splice(0)) if (p.onHide) p.onHide()
@@ -401,7 +402,6 @@ test('pair 手动连接手机：沿用 IP，两个步骤各用对应的数字键
   const p = mount(comps.pair)
   await p.onShow()
   await p.selectDevice('hub')
-  await p.startPairing()
   p.manualTap()
   assert.equal(p.host, '192.168.1.20')
   assert.deepEqual(p.rows.flat(), '123456789.0:'.split(''))
@@ -470,22 +470,41 @@ test('pair spikeTap：跳转传输诊断页', async () => {
   assert.deepEqual(globalThis.__routes, [{ way: 'push', uri: '/pages/spike' }])
 })
 
-test('pair 浏览设备选项时保持当前连接，确认才切换到另一台已配对设备', async () => {
+test('pair 已保存手机 IP 未响应时显示连接失败，重试得到快照后才切换', async () => {
   await sSet('pairMode', 'direct')
   await sSet('hubHost', '192.168.1.20')
   await sSet('hubToken', '12345678')
+  await sSet('hubOwner', 'original-phone')
+  const paths = []
+  let online = false
+  globalThis.__velaFetch = async opts => {
+    assert.equal(opts.header.Authorization, 'Bearer 12345678')
+    paths.push(new URL(opts.url).pathname)
+    if (!online) return { code: 503 }
+    return opts.url.endsWith('/snapshot')
+      ? { code: 200, data: { ok: true, rev: 1, snapshot: null } }
+      : { code: 200, data: { ok: true } }
+  }
   const p = mount(comps.pair)
   await p.onShow()
   assert.equal(p.stage, 'device')
   await p.selectDevice('hub')
-  assert.equal(p.stage, 'saved')
-  p.backTap()
-  assert.equal(p.stage, 'device')
+  assert.equal(p.stage, 'phone')
+  assert.equal(p.busy, false)
+  assert.match(p.autoTitle, /手机.*回应/)
   assert.equal(await sGet('pairMode', ''), 'direct')
-  await p.selectDevice('hub')
-  await p.useSavedTap()
+  assert.equal(await sGet('hubOwner', ''), 'original-phone')
+  assert.equal(await sGet('hubHost', ''), '192.168.1.20')
+  assert.deepEqual(globalThis.__routes, [])
+  online = true
+  await p.retryPhone()
+  assert.deepEqual(paths, ['/watch/ping', '/watch/ping', '/watch/snapshot'])
+  assert.equal(p.stage, 'success')
   assert.equal(await sGet('pairMode', ''), 'hub')
-  assert.deepEqual(globalThis.__routes, [{ way: 'back' }])
+  assert.equal(await sGet('hubOwner', ''), 'original-phone')
+  p.manualTap()
+  p.backTap()
+  assert.equal(p.stage, 'success')
 })
 
 test('pair 电脑已配对：使用已保存 IP 和端口，可重新配对', async () => {
@@ -731,6 +750,38 @@ test('pair autoTap：旧手动配对切换自动，拿到手机计划才保留�
   }
 })
 
+test('pair 已保存系统配对也直接检查手机是否在线，失败后可用原配对重试', async () => {
+  await sSet('hubHost', 'interconnect')
+  await sSet('hubToken', 'interconnect')
+  await sSet('hubOwner', 'original-ic')
+  await sSet('pairMode', 'direct')
+  globalThis.__icDiag = 1006
+  globalThis.__icSent = []
+  globalThis.__icReply = async m => ({
+    id: m.id, status: 200, body: m.path.endsWith('/snapshot')
+      ? { ok: true, rev: 1, snapshot: null }
+      : { ok: true }
+  })
+  try {
+    const p = mount(comps.pair)
+    await p.selectDevice('hub')
+    assert.equal(p.stage, 'phone')
+    assert.match(p.autoTitle, /已断开/)
+    assert.equal(await sGet('pairMode', ''), 'direct')
+    assert.deepEqual(globalThis.__icSent, [])
+    globalThis.__icDiag = 0
+    await p.retryPhone()
+    assert.deepEqual(globalThis.__icSent.map(m => m.path), ['/watch/ping', '/watch/snapshot'])
+    assert.equal(p.stage, 'success')
+    assert.equal(await sGet('pairMode', ''), 'hub')
+    assert.equal(await sGet('hubOwner', ''), 'original-ic')
+  } finally {
+    globalThis.__icDiag = undefined
+    globalThis.__icReply = undefined
+    globalThis.__icSent = undefined
+  }
+})
+
 test('首页系统通道收到有效快照后才显示手机已连接', async () => {
   await sSet('hubHost', 'interconnect')
   await sSet('hubToken', 'interconnect')
@@ -746,6 +797,100 @@ test('首页系统通道收到有效快照后才显示手机已连接', async ()
   globalThis.__icDiag = undefined
   globalThis.__icTimeout = undefined
   globalThis.__icReply = undefined
+})
+
+test('首页系统连接有效但手机业务未回应时显示异常，下一轮恢复无需配对', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  await sSet('hubHost', 'interconnect')
+  await sSet('hubToken', 'interconnect')
+  await sSet('hubOwner', 'original-ic')
+  globalThis.__icDiag = 0
+  let ready = false
+  globalThis.__icReply = async m => ready
+    ? { id: m.id, status: 200, body: { ok: true, rev: 1, snapshot: null } }
+    : { id: m.id, status: 503, body: { error: 'temporarily unavailable' } }
+  try {
+    const p = mount(comps.index)
+    await p.onShow()
+    assert.equal(p.deviceLabel, '手机通信异常')
+    ready = true
+    t.mock.timers.tick(20000)
+    await new Promise(setImmediate)
+    assert.equal(p.deviceLabel, '手机已连接')
+    assert.equal(p.phoneLabel, '等待手机更新状态')
+    assert.equal(await sGet('hubOwner', ''), 'original-ic')
+    assert.deepEqual(globalThis.__routes, [])
+  } finally {
+    globalThis.__icDiag = undefined
+    globalThis.__icReply = undefined
+  }
+})
+
+test('手机配对成功返回首页立即显示已连接，下一次检查失败才更新', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const app = { $def: {} }
+  await sSet('pairMode', 'direct')
+  await sSet('hubHost', '192.168.1.20')
+  await sSet('hubToken', '12345678')
+  const paths = []
+  let online = true
+  globalThis.__velaFetch = async opts => {
+    const request = new URL(opts.url).pathname
+    paths.push(request)
+    if (!online) return { code: 503 }
+    const data = request.endsWith('/snapshot')
+      ? { ok: true, rev: 1, snapshot: { v: 1, ready: null, active: { id: 'current', entries: [] } } }
+      : { ok: true }
+    return { code: 200, data }
+  }
+  const pair = mount(comps.pair, { $app: app })
+  await pair.selectDevice('hub')
+  assert.equal(pair.stage, 'success')
+  pair.backTap()
+  online = false
+  const index = mount(comps.index, { $app: app })
+  await index.onShow()
+  assert.equal(index.deviceLabel, '手机已连接')
+  assert.equal(index.phoneLabel, '手机训练中')
+  assert.deepEqual(paths, ['/watch/ping', '/watch/snapshot'])
+  t.mock.timers.tick(10000)
+  await new Promise(setImmediate)
+  assert.equal(index.deviceLabel, '手机通信异常')
+  assert.deepEqual(paths, ['/watch/ping', '/watch/snapshot', '/watch/snapshot'])
+})
+
+test('待读取同步记录卡住时，首页仍能更新手机连接状态', async () => {
+  await sSet('hubHost', '192.168.1.20')
+  await sSet('hubToken', '12345678')
+  await setJSON('pending', [])
+  const storage = globalThis.__velaStore
+  const get = storage.get.bind(storage)
+  storage.get = key => {
+    if (key === 'pending') throw new Error('模拟存储未回调')
+    return get(key)
+  }
+  globalThis.__velaFetch = async () => ({ code: 200, data: { ok: true, rev: 1, snapshot: null } })
+  const index = mount(comps.index)
+  index.onShow()
+  await new Promise(setImmediate)
+  assert.equal(index.deviceLabel, '手机已连接')
+  assert.equal(index.pendingLabel, '正在读取同步记录…')
+})
+
+test('最近的手机连接确认只能交给同一连接，使用一次后失效', t => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const app = { $def: {} }
+  const connection = { host: '192.168.1.20', token: '12345678', owner: 'phone-a' }
+  const device = { mode: 'hub', connection }
+  rememberPhoneConnection(app, connection, null)
+  assert.equal(takePhoneConfirmation(app, { ...device, connection: { ...connection, owner: 'phone-b' } }), null)
+  assert.equal(takePhoneConfirmation(app, device), null)
+  rememberPhoneConnection(app, connection, null)
+  assert.equal(takePhoneConfirmation(app, device).live, null)
+  assert.equal(takePhoneConfirmation(app, device), null)
+  rememberPhoneConnection(app, connection, null)
+  t.mock.timers.tick(PHONE_REFRESH_MS)
+  assert.equal(takePhoneConfirmation(app, device), null)
 })
 
 // ---------- spike 页（S2 传输诊断） ----------
@@ -952,7 +1097,7 @@ test('手机断网时首页显示同步异常，本地动作单仍可独立训�
   await setJSON('hubState', { workout: null, ready: { today: READY_TODAY } })
   const p = mount(comps.index)
   await p.onShow() // __velaFetch 未注入 = 断网
-  assert.match(p.deviceLabel, /手机离线/)
+  assert.equal(p.deviceLabel, '手机未连接')
   assert.match(p.phoneLabel, /同步异常/)
   const pick = mount(comps.pick, { mode: 'independent' })
   await pick.onShow()

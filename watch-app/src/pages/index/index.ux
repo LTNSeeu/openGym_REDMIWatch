@@ -45,7 +45,7 @@
 
 <script>
 import router from '@system.router'
-import { readDevice } from '../../js/connections'
+import { PHONE_REFRESH_MS, readDevice, takePhoneConfirmation } from '../../js/connections'
 import { getJSON } from '../../js/store'
 import { canSendPending, connectionFailure, pendingText, readPending, refreshConnection, sendPending } from '../../js/home-sync'
 
@@ -64,10 +64,11 @@ export default {
     const [device, active] = await Promise.all([readDevice(), getJSON('active', null)])
     if (this._view !== view) return
     this.independentActive = !!active
-    this.setConnection(device, device.connection ? 'connecting' : 'unpaired')
-    const pending = await this.updatePending(view)
-    if (this._view !== view || !device.connection) return
-    this._refresh = this.refresh(view, device, pending)
+    const confirmation = takePhoneConfirmation(this.$app, device)
+    if (!confirmation) this.setConnection(device, device.connection ? 'connecting' : 'unpaired')
+    const pending = this.updatePending(view)
+    if (!device.connection) return pending
+    this._refresh = this.refresh(view, device, pending, confirmation)
     return this._refresh
   },
   onHide() { this.stopRefresh() },
@@ -83,7 +84,7 @@ export default {
       unpaired: device.mode === 'offline' ? '离线模式' : '未配对',
       connecting: '正在连接' + name,
       online: name + '已连接',
-      offline: name + '离线 · 已保存连接',
+      offline: phone ? '手机未连接' : '电脑离线 · 已保存连接',
       error: name + '通信异常'
     }[status]
     this.connectionClass = status === 'online' ? 'dot dot-live' : status === 'error' ? 'dot dot-warn' : 'dot dot-idle'
@@ -103,26 +104,33 @@ export default {
     }
     return info
   },
-  async refresh(view, device, initial) {
+  async refresh(view, device, initial, confirmation) {
+    if (this._view !== view) return
     let delay = 20000
     let live
+    let connectionFailed = false
     try {
-      const result = await refreshConnection(device)
+      const result = confirmation || await refreshConnection(device)
       if (this._view !== view) return
       live = result.live
       this.setConnection(device, 'online', live)
-      if (device.mode === 'hub') delay = 10000
+      if (device.mode === 'hub') {
+        delay = confirmation ? Math.max(0, PHONE_REFRESH_MS - (Date.now() - confirmation.at)) : PHONE_REFRESH_MS
+      }
     } catch (error) {
       if (this._view !== view) return
       this.setConnection(device, connectionFailure(error))
-      const info = initial || await this.updatePending(view)
-      if (info && canSendPending(info, device, null)) await this.updatePending(view, 'failed')
-      if (this._view === view) this._poll = setTimeout(() => this.refresh(view, device), delay)
-      return
+      connectionFailed = true
     }
-    const info = initial || await this.updatePending(view)
-    const liveWid = live && live.active && live.active.id
-    if (this._view === view && info && canSendPending(info, device, liveWid)) {
+    this._poll = setTimeout(() => this.refresh(view, device), delay)
+
+    if (view.checkingPending) return
+    view.checkingPending = true
+    try {
+      const info = await (initial || this.updatePending(view))
+      const liveWid = live && live.active && live.active.id
+      if (this._view !== view || !info || !canSendPending(info, device, liveWid)) return
+      if (connectionFailed) { await this.updatePending(view, 'failed'); return }
       await this.updatePending(view, 'sending', info.count)
       let failed = false
       try {
@@ -131,8 +139,9 @@ export default {
       const pending = await readPending().catch(() => null)
       failed = failed || !!(pending && canSendPending(pending, device, liveWid))
       await this.updatePending(view, failed ? 'failed' : '')
+    } finally {
+      view.checkingPending = false
     }
-    if (this._view === view) this._poll = setTimeout(() => this.refresh(view, device), delay)
   },
   async startTap() {
     const active = await getJSON('active', null)

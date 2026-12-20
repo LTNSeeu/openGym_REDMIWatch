@@ -8,8 +8,8 @@
         <text class="device-note">下载动作单，离线也能练</text>
       </div>
       <div class="device" onclick="selectDevice('hub')">
-        <text class="device-name">手机配对</text>
-        <text class="device-note">打开后自动查找手机 App</text>
+        <text class="device-name">连接手机</text>
+        <text class="device-note">检查手机 openGym 是否在线</text>
       </div>
       <div class="footer">
         <text class="footer-btn" onclick="backTap">返回</text>
@@ -22,13 +22,12 @@
     <div class="col" if="{{ ready && stage === 'saved' }}">
       <div class="head">
         <text class="back" onclick="backTap">‹ 返回</text>
-        <text class="label">{{ deviceName }}配对</text>
+        <text class="label">电脑配对</text>
       </div>
-      <text class="title">{{ pairMode === 'hub' ? '已保存手机连接' : '已配对电脑' }}</text>
-      <text class="status">{{ host || '小米系统通道' }}</text>
-      <text class="main" onclick="useSavedTap">{{ pairMode === 'hub' ? '使用已保存连接' : '使用此连接' }}</text>
-      <text class="secondary saved-action" onclick="startPairing">{{ pairMode === 'hub' ? (host ? '改用自动连接' : '重试自动连接') : '重新配对' }}</text>
-      <text class="secondary saved-action" if="{{ pairMode === 'hub' }}" onclick="manualTap">手动配对</text>
+      <text class="title">已配对电脑</text>
+      <text class="status">{{ host }}</text>
+      <text class="main" onclick="useSavedTap">使用此连接</text>
+      <text class="secondary saved-action" onclick="startPairing">重新配对</text>
       <text class="secondary saved-action" onclick="unpairTap">{{ confirmUnpair ? '再点一次解除配对' : '解除配对' }}</text>
       <text class="status error" if="{{ msg }}">{{ msg }}</text>
     </div>
@@ -36,16 +35,21 @@
     <div class="col" if="{{ ready && stage === 'phone' }}">
       <div class="head">
         <text class="back" if="{{ !busy }}" onclick="backTap">‹ 返回</text>
-        <text class="label">手机配对</text>
+        <text class="label">连接手机</text>
       </div>
       <div class="auto-card">
-        <text class="auto-progress" if="{{ busy }}">自动连接 · {{ autoStep }}/3</text>
-        <text class="auto-progress error" if="{{ !busy }}">自动连接未完成 · {{ autoStep }}/3</text>
+        <text class="auto-progress" if="{{ busy }}">正在连接手机</text>
+        <text class="auto-progress error" if="{{ !busy }}">{{ autoStep === 3 ? '手机通信异常' : '手机未连接' }}</text>
         <text class="auto-title">{{ autoTitle }}</text>
         <text class="auto-help">{{ autoHelp }}</text>
       </div>
-      <text class="main" if="{{ !busy }}" onclick="autoTap">重试自动连接</text>
-      <text class="secondary" if="{{ !busy }}" onclick="manualTap">手动输入 IP 和配对码</text>
+      <text class="main" if="{{ !busy }}" onclick="retryPhone">重新连接</text>
+      <text class="secondary saved-action" if="{{ !busy && phoneUsesIp }}" onclick="autoTap">改用自动连接</text>
+      <div class="footer" if="{{ !busy }}">
+        <text class="footer-btn" onclick="manualTap">手动配对</text>
+        <text class="footer-btn" if="{{ hasPhonePairing }}" onclick="unpairTap">{{ confirmUnpair ? '确认解除' : '解除配对' }}</text>
+      </div>
+      <text class="status error" if="{{ msg }}">{{ msg }}</text>
     </div>
 
     <div class="col" if="{{ ready && (stage === 'host' || stage === 'code') }}">
@@ -83,23 +87,27 @@
     </div>
 
     <div class="col" if="{{ ready && stage === 'success' }}">
-      <text class="success-label">{{ deviceName }}已连接</text>
-      <text class="title">配对成功</text>
+      <text class="title">{{ deviceName }}已连接</text>
       <text class="status">{{ successMethod }}</text>
       <text class="intro">{{ msg }}</text>
       <text class="main" onclick="backTap">返回首页</text>
+      <text class="secondary saved-action" if="{{ pairMode === 'hub' && phoneUsesIp }}" onclick="autoTap">改用自动连接</text>
+      <div class="footer" if="{{ pairMode === 'hub' }}">
+        <text class="footer-btn" onclick="manualTap">手动配对</text>
+        <text class="footer-btn" onclick="unpairTap">{{ confirmUnpair ? '确认解除' : '解除配对' }}</text>
+      </div>
     </div>
   </div>
 </template>
 
 <script>
 import router from '@system.router'
-import { sGet, sSet, buzz, getJSON } from '../../js/store'
+import { sSet, buzz, getJSON } from '../../js/store'
 import { bindPendingPhone, ping, syncSnapshot, uid } from '../../js/hub'
 import { redeem, getData } from '../../js/api'
 import { IC_HOST, IC_UNAVAILABLE, probeIc } from '../../js/ic'
 import { bindPendingComputer, buildPlanCache } from '../../js/session'
-import { connectionOwner, readConnection, readDevice, savePairing } from '../../js/connections'
+import { connectionOwner, readConnection, readDevice, rememberPhoneConnection, savePairing } from '../../js/connections'
 
 const HOST_KEYS = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['.', '0', ':']]
 const PHONE_CODE_KEYS = HOST_KEYS.slice(0, 3).concat([['0']])
@@ -126,7 +134,9 @@ export default {
     successMethod: '',
     busy: false,
     closed: false,
-    confirmUnpair: false
+    confirmUnpair: false,
+    hasPhonePairing: false,
+    phoneUsesIp: false
   },
   onInit() { if (this.focus === 'hub') return this.selectDevice('hub') },
   onShow() { this.ready = true },
@@ -138,8 +148,8 @@ export default {
     this.pairMode = mode
     const isPhone = mode === 'hub'
     this.deviceName = isPhone ? '手机' : '电脑'
-    const savedHost = await sGet(isPhone ? 'hubHost' : 'host', '')
-    const savedToken = await sGet(isPhone ? 'hubToken' : 'token', '')
+    const saved = await readConnection(mode)
+    const savedHost = saved ? saved.host : ''
     this.host = savedHost === IC_HOST ? '' : savedHost.replace(/^http:\/\//, '')
     this.code = ''
     this.codePage = 0
@@ -148,25 +158,29 @@ export default {
     this.msg = ''
     this.confirmUnpair = false
     this.busy = false
-    if (savedHost && savedToken) this.stage = 'saved'
+    if (this.closed) return
+    this.hasPhonePairing = isPhone && !!(saved && saved.token)
+    if (isPhone) {
+      if (this.hasPhonePairing && savedHost !== IC_HOST) return this.startPhoneConnection(saved)
+      return this.autoTap()
+    }
+    if (saved && saved.token) this.stage = 'saved'
     else return this.startPairing()
   },
   startPairing() {
     if (this.busy) return
     this.msg = ''
-    if (this.pairMode === 'hub') {
-      this.stage = 'phone'
-      return this.autoTap()
-    }
     this.openInput('host')
   },
   manualTap() {
-    if (!this.busy) this.openInput('host')
+    if (this.busy) return
+    this._phoneInputReturn = { stage: this.stage, msg: this.msg }
+    this.openInput('host')
   },
   async useSavedTap() {
     if (this.busy) return
     this.busy = true
-    const saved = await sSet('pairMode', this.pairMode)
+    const saved = await sSet('pairMode', 'direct')
     this.busy = false
     if (this.closed) return
     if (saved) router.back()
@@ -200,6 +214,7 @@ export default {
         : { host: '', token: '', directOwner: '' }
       if (device.mode === mode) keys.pairMode = 'offline'
       await savePairing(keys)
+      if (mode === 'hub') rememberPhoneConnection(this.$app, null)
       this.stage = 'device'
       this.msg = '已解除配对'
     } catch (e) { this.msg = pairingError(e) }
@@ -244,7 +259,12 @@ export default {
     if (this.busy) return
     this.msg = ''
     if (this.stage === 'code') this.openInput('host')
-    else if (this.stage === 'host' && this.pairMode === 'hub') this.stage = 'phone'
+    else if (this.stage === 'host' && this.pairMode === 'hub') {
+      const origin = this._phoneInputReturn
+      this.stage = origin ? origin.stage : 'phone'
+      this.msg = origin ? origin.msg : ''
+      this._phoneInputReturn = null
+    }
     else if (this.stage === 'device' || this.stage === 'success') router.back()
     else this.stage = 'device'
   },
@@ -276,21 +296,37 @@ export default {
     this.retryDownload = false
   },
 
-  async autoTap() {
-    if (this.busy) return
+  autoTap() { return this.startPhoneConnection({ host: IC_HOST, token: IC_HOST }) },
+  retryPhone() { return this.startPhoneConnection(this._phoneConnection) },
+  async startPhoneConnection(connection) {
+    if (this.busy || !connection) return
+    rememberPhoneConnection(this.$app, null)
+    this.stage = 'phone'
     this.busy = true
     this.msg = ''
-    this.setAutoStep(1, '正在检查系统连接', '请在安卓手机上打开 openGym，并确认小米运动健康显示手表已连接。')
+    this.confirmUnpair = false
+    this._phoneConnection = connection
+    this.phoneUsesIp = connection.host !== IC_HOST
+    if (!this.phoneUsesIp) {
+      this.setAutoStep(1, '正在检查系统连接', '请在安卓手机上打开 openGym，并确认小米运动健康显示手表已连接。')
+    }
     try {
-      const { status } = await probeIc()
-      if (this.closed) return
-      if (status === 0) {
-        await this.connectPhone({ host: IC_HOST, token: IC_HOST })
-      } else {
-        this.autoFailed(status)
+      if (!this.phoneUsesIp) {
+        const { status } = await probeIc()
+        if (this.closed) return
+        if (status !== 0) { this.autoFailed(status); return }
       }
+      await this.connectPhone(connection)
     } catch (e) {
-      if (!this.closed) this.autoFailed(e.code, e.message)
+      if (!this.closed) {
+        if (this.phoneUsesIp && !storageError(e)) {
+          const help = this.autoStep === 2
+            ? '请检查手机 Wi-Fi 和 IP，也可以改用自动连接。'
+            : '手机已回应，请在手机 openGym 打开训练页面后重试。'
+          const title = this.autoStep === 2 ? '手机没有有效回应' : '读取动作单失败'
+          this.setAutoStep(this.autoStep, title, help)
+        } else this.autoFailed(e.code, e.message)
+      }
     } finally {
       this.busy = false
     }
@@ -335,12 +371,18 @@ export default {
     }
   },
   async connectPhone(connection) {
+    rememberPhoneConnection(this.$app, null)
     const auto = connection.host === IC_HOST
-    if (auto) this.setAutoStep(2, '正在等手机 openGym 回应', '小米系统通道已就绪。请让手机上的 openGym 保持打开。')
+    this.phoneUsesIp = !auto
+    if (this.stage === 'phone') {
+      this.setAutoStep(2, '正在等手机 openGym 回应', auto
+        ? '小米系统通道已就绪。请让手机上的 openGym 保持打开。'
+        : '正在通过手机 IP 连接。请让手机上的 openGym 保持打开。')
+    }
     const response = await ping(connection)
     if (!response || response.ok !== true) throw new Error('手机 App 回应异常')
     if (this.closed) return
-    if (auto) this.setAutoStep(3, '正在读取动作单', '手机 openGym 已应答，正在读取并保存可用的训练计划。')
+    if (this.stage === 'phone') this.setAutoStep(3, '正在读取动作单', '手机 openGym 已应答，正在读取可用的训练计划。')
     const existing = await readConnection('hub')
     const same = existing && existing.host === connection.host && existing.token === connection.token
     // System-channel pairing has no stable phone identity. A newly paired channel gets a new owner.
@@ -351,6 +393,8 @@ export default {
       await savePairing({ hubHost: connection.host, hubToken: connection.token, hubOwner: connection.owner, pairMode: 'hub' })
     } })
     if (this.closed) return
+    rememberPhoneConnection(this.$app, connection, snap.snapshot)
+    this.hasPhonePairing = true
     const ready = snap.snapshot && snap.state && snap.state.ready
     const count = ready ? ((ready.today ? 1 : 0) + (ready.others || []).length) : 0
     this.showSuccess(count, '动作单已获取', auto ? '通过小米系统通道连接手机' : '通过 IP 和配对码连接手机')
@@ -479,7 +523,6 @@ function pairingError(error) {
 .auto-title { color: #F5F5F7; font-size: 29px; font-weight: bold; margin: 8px 0; }
 .auto-help { color: #BDBDC4; font-size: 21px; line-height: 28px; }
 .status { color: #BDBDC4; font-size: 22px; margin: 10px 0; }
-.success-label { color: #C9F73A; font-size: 22px; margin-top: 28px; }
 .main {
   height: 66px; line-height: 66px; text-align: center;
   border-radius: 20px; background-color: #C9F73A; color: #0A0A0A;

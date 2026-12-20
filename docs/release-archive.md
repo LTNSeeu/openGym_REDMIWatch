@@ -4,6 +4,10 @@
 
 开炼 1.0.10 已按免费快应用提交 AstroBox 官方源审核，适配红米 Watch 5（`xmrw5`）。[资源清单](https://github.com/nine-orders/openGym_REDMIWatch/blob/e76842b28d59491e3a7860058882f690ddcf50fa/manifest_v2.json) · [AstroBox 审核 PR #2493](https://github.com/AstralSightStudios/AstroBox-Repo/pull/2493)
 
+本地手表修复包 **1.0.11 / 12** 将手机入口改为「连接手机」。原配置用于自动尝试，界面根据实际应答显示连接结果，失败时可重新连接或手动配对。首页会自动重试手机系统连接。手表 Node 181 项、Java hub 57 项、手机桥接 16 项通过；锁屏后断开、IP 变化和真机覆盖安装待复验。[本地正式签名 RPK](../watch-app/dist/phone-reconnect-1.0.11/openGym-RedmiWatch5-LTNS-1.0.11.rpk)
+
+本地手表修复包 **1.0.12 / 13** 修复配对成功返回首页后仍显示「正在连接手机」。首页接续刚确认的手机应答，下一轮继续检测。待同步记录读取或补传迟滞时，连接状态仍可刷新。手表 Node 184 项通过，红米 Watch 5 真机返回首页的显示待复验。[本地正式签名 RPK](../watch-app/dist/home-connection-1.0.12/openGym-RedmiWatch5-LTNS-1.0.12.rpk)
+
 ## 历史归档
 
 2026-11-26 将以下旧版产物归入本机 `watch-app/dist/archive/`。原包、对应预览图和发布清单一起保留。21 个迁移文件逐一核对了 SHA-256。

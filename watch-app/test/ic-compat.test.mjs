@@ -71,3 +71,40 @@ test('native diagnosis status and bounded timeout remain distinct', async () => 
   await withProbe('timeout', () => channel({ diagnosis() {} }),
     async ic => assert.equal((await ic.probeIc()).status, 204))
 })
+
+test('snapshot can wake a cold system channel and recover once after a stale link', async () => {
+  let needsProbe = true
+  let probes = 0
+  let requests = 0
+  const peer = channel({
+    diagnosis({ success }) {
+      probes++
+      needsProbe = false
+      success({ status: 0 })
+    },
+    send({ data, fail }) {
+      requests++
+      assert.equal(data.path, '/watch/snapshot')
+      if (needsProbe) { fail(null, 1006); return }
+      peer.onmessage({ data: JSON.stringify({ id: data.id, status: 200, body: { ok: true } }) })
+    }
+  })
+  await withProbe('snapshot-reconnect', () => peer, async ic => {
+    assert.equal((await ic.icReadWithReconnect('/watch/snapshot')).ok, true)
+    needsProbe = true
+    assert.equal((await ic.icReadWithReconnect('/watch/snapshot')).ok, true)
+    assert.equal(probes, 2)
+    assert.equal(requests, 3)
+  })
+})
+
+test('snapshot keeps a valid reply when the firmware cannot diagnose the link', async () => {
+  const peer = channel({
+    send({ data }) {
+      peer.onmessage({ data: JSON.stringify({ id: data.id, status: 200, body: { ok: true } }) })
+    }
+  })
+  await withProbe('snapshot-send-without-diagnosis', () => peer, async ic => {
+    assert.equal((await ic.icReadWithReconnect('/watch/snapshot')).ok, true)
+  })
+})

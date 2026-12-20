@@ -28,7 +28,7 @@
     <div class="about" if="{{ section === 'about' }}">
       <image class="icon" src="/brand-icon.png"></image>
       <text class="title">openGym 开炼</text>
-      <text class="detail">手表端 v1.0.10</text>
+      <text class="detail">手表端 v1.0.12</text>
       <text class="detail">源自 DuarteSantos8/openGym</text>
       <text class="detail">AGPL-3.0 开源许可</text>
     </div>

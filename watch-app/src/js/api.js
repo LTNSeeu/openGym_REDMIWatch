@@ -7,7 +7,7 @@
 // Content-Type（官方文档明确），响应统一按 text 取回自行解析。
 import fetch from '@system.fetch'
 import { sGet } from './store'
-import { icCall, IC_HOST } from './ic'
+import { icCall, icReadWithReconnect, IC_HOST } from './ic'
 
 async function request(base, method, path, body, token, timeout) {
   const header = { 'Content-Type': 'application/json' }
@@ -62,7 +62,10 @@ export async function call(method, path, body, noAuth, connection) {
 // 同一契约同一批请求，只是换底层传输；其余（手动配对/回退/模拟器假 hub）照走 HTTP。
 export async function hubCall(method, path, body, connection) {
   const host = connection ? connection.host : await sGet('hubHost', '')
-  if (host === IC_HOST) return icCall(method, path, body)
+  if (host === IC_HOST) {
+    if (method === 'GET' && path === '/watch/snapshot') return icReadWithReconnect(path)
+    return icCall(method, path, body)
+  }
   if (!host || host === ':8765') throw new Error('未配置手机地址')
   const address = host.replace(/^http:\/\//, '')
   const base = 'http://' + (address.indexOf(':') >= 0 ? address : address + ':8765')

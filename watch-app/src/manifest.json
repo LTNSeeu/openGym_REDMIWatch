@@ -1,8 +1,8 @@
 {
   "package": "ch.duartesantos.opengym",
   "name": "开炼",
-  "versionName": "1.0.10",
-  "versionCode": 11,
+  "versionName": "1.0.12",
+  "versionCode": 13,
   "minPlatformVersion": 1000,
   "icon": "/icon.png",
   "deviceTypeList": ["watch"],

@@ -1,5 +1,7 @@
 import { sGet, sSet } from './store'
 
+export const PHONE_REFRESH_MS = 10000
+
 export async function readConnection(mode) {
   const phone = mode === 'hub'
   const [host, token, owner] = await Promise.all([
@@ -13,6 +15,27 @@ export async function readConnection(mode) {
 
 export function connectionOwner(connection) {
   return connection && (connection.owner || JSON.stringify([connection.host, connection.token || '']))
+}
+
+// Vela bundles each page separately. Keep a recent reply in the running app
+// so the home screen can use it when returning from pairing.
+export function rememberPhoneConnection(app, connection, snapshot) {
+  if (!app || !app.$def) return
+  app.$def.phoneConnectionConfirmation = connection ? {
+    owner: connectionOwner(connection),
+    at: Date.now(),
+    live: snapshot ? { active: snapshot.active && { id: snapshot.active.id } } : null
+  } : null
+}
+
+export function takePhoneConfirmation(app, device) {
+  if (!app || !app.$def) return null
+  const confirmation = app.$def.phoneConnectionConfirmation
+  app.$def.phoneConnectionConfirmation = null
+  if (!confirmation || device.mode !== 'hub' || !device.connection ||
+      confirmation.owner !== connectionOwner(device.connection) ||
+      Date.now() - confirmation.at >= PHONE_REFRESH_MS) return null
+  return confirmation
 }
 
 export async function readDevice() {

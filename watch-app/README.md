@@ -17,7 +17,7 @@
 手机端（安卓 openGym App）的 hub 集成见 [phone/README.md](../phone/README.md)；
 协议文档见仓库根 [`docs/`](../docs/)。
 
-当前手表版本为 1.0.10，修复 V4 首页的动作单列表滑动。配套安卓 App 使用 1.0.8。[正式签名 RPK](https://raw.githubusercontent.com/nine-orders/openGym_REDMIWatch/e76842b28d59491e3a7860058882f690ddcf50fa/astrobox/openGym-RedmiWatch5-LTNS-1.0.10.rpk) · [首页实施记录](../docs/watch-home-v4-20261126.md) · [手机同步修复记录](../docs/phone-sync-fix-20261126.md)
+公开手表版本为 1.0.10，修复 V4 首页的动作单列表滑动。本地 1.0.12 修复连接成功后返回首页仍显示正在连接的问题，并包含 1.0.11 的手机连接改动。配套安卓 App 使用 1.0.8。[公开 RPK](https://raw.githubusercontent.com/nine-orders/openGym_REDMIWatch/e76842b28d59491e3a7860058882f690ddcf50fa/astrobox/openGym-RedmiWatch5-LTNS-1.0.10.rpk) · [安装包记录](../docs/release-archive.md) · [手机同步修复记录](../docs/phone-sync-fix-20261126.md)
 
 ## 一、前置条件（一次性）
 
@@ -61,11 +61,12 @@
 **首次配对（约 1 分钟）**
 
 1. 确认手表已通过蓝牙连接手机，在安卓手机上打开 openGym 并允许通知。
-2. 手表打开「开炼 → 连接设备 → 手机配对」。未配对时，手表会自动检查小米系统通道、
+2. 手表打开「开炼 → 连接设备 → 连接手机」。手表会尝试上次使用的连接。首次连接时，会检查小米系统通道、
    等待手机 openGym 回应并读取动作单。每一步都可在手表上查看。看到配对结果后返回首页。
    如果自动连接失败，可点「手动输入 IP 和配对码」，按手机 openGym 通知栏显示的
    **局域网 IP 和 8 位数字码**分两步输入（默认端口 8765）。
    数字码在换手机或清除 App 数据后会变。通知未显示时，将 openGym 切回前台。
+   连接结果在页面上直接显示。若之前用 IP 配对且连接失败，可重新尝试、改用自动连接或更新 IP。
 3. 手机加入**电池白名单**（首次打开会推送引导通知，点它进系统对话框）：MIUI/HyperOS
    可能杀后台 hub，训练中手表会失联；加了白名单 hub 常驻。
 
