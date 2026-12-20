@@ -8,10 +8,12 @@
     </div>
 
     <!-- ============ 训练界面 ============ -->
-    <div class="col" if="{{ ready && !err && phase === 'train' }}">
+    <scroll class="train-scroll" scroll-y="true" if="{{ ready && !err && phase === 'train' && !trainingActions }}">
+    <div class="col">
       <div class="top">
         <text class="prog">{{ prog }}</text>
         <text class="clock">{{ elapsed }}</text>
+        <text class="more" onclick="showActions">更多</text>
       </div>
       <text class="exname">{{ curName }}</text>
       <text class="dots">{{ dots }}</text>
@@ -19,9 +21,9 @@
       <text class="lab">重量 {{ unit }}</text>
       <div class="steprow">
         <text class="step weight-step" onclick="wStep(-25)">-2.5</text>
-        <text class="step weight-step" onclick="wStep(-5)">-.5</text>
+          <text class="step weight-step" onclick="wStep(-5)">-0.5</text>
         <text class="weight-value">{{ dispW > 0 ? dispW : '自重' }}</text>
-        <text class="step weight-step" onclick="wStep(5)">+.5</text>
+          <text class="step weight-step" onclick="wStep(5)">+0.5</text>
         <text class="step weight-step" onclick="wStep(25)">+2.5</text>
       </div>
 
@@ -33,12 +35,17 @@
       </div>
 
       <text class="btn-main" onclick="doneTap">完成本组</text>
-      <div class="row2">
+      <text class="warn" if="{{ storageError }}">{{ storageError }}</text>
+    </div>
+    </scroll>
+    <div class="col actions" if="{{ ready && !err && phase === 'train' && trainingActions }}">
+      <text class="sum-title">训练操作</text>
+      <div class="row2 actions-row">
         <text class="btn-sec" onclick="prevEx">上一动作</text>
         <text class="btn-sec" onclick="nextEx">下一动作</text>
       </div>
-      <text class="warn" if="{{ storageError }}">{{ storageError }}</text>
-      <text class="link-end" onclick="endTap">结束训练</text>
+      <text class="action-wide" onclick="endTap">结束训练</text>
+      <text class="btn-main" onclick="hideActions">返回训练</text>
     </div>
 
     <!-- ============ 休息界面 ============ -->
@@ -94,6 +101,7 @@ export default {
     ready: false,
     err: '',
     phase: 'train',
+    trainingActions: false,
     s: null,
     unit: 'kg',
     exI: 0,
@@ -300,8 +308,10 @@ export default {
     this.phase = 'train'
     this.refresh()
   },
-  prevEx() { this.navEx(-1) },
-  nextEx() { this.navEx(1) },
+  showActions() { this.trainingActions = true },
+  hideActions() { this.trainingActions = false },
+  prevEx() { this.hideActions(); this.navEx(-1) },
+  nextEx() { this.hideActions(); this.navEx(1) },
   restAdd() {
     this.restEndAt += 30000
     this.restTotal += 30
@@ -313,7 +323,7 @@ export default {
   },
 
   // ---------- 结束 / 保存 ----------
-  endTap() { if (!this.busy) this.enterSummary() },
+  endTap() { if (!this.busy) { this.hideActions(); this.enterSummary() } },
   enterSummary() {
     const s = this.s
     const t = totals(s)
@@ -384,22 +394,27 @@ export default {
   flex-direction: column;
 }
 .col { flex-direction: column; }
+.train-scroll { height: 462px; flex-direction: column; }
 .loading { font-size: 24px; color: #9A9AA2; margin-top: 200px; }
 .err { font-size: 24px; color: #f85149; margin-top: 150px; margin-bottom: 30px; }
 
-.top { flex-direction: row; justify-content: space-between; }
+.top { flex-direction: row; justify-content: space-between; align-items: center; }
+.more { width: 76px; height: 46px; line-height: 46px; text-align: center; font-size: 21px; color: #F5F5F7; background-color: #19191E; border-radius: 14px; }
+.actions { padding-top: 32px; }
+.actions-row { margin-top: 22px; }
+.action-wide { margin-top: 10px; height: 58px; line-height: 58px; text-align: center; font-size: 24px; color: #FFCA81; background-color: #19191E; border-radius: 16px; }
 .prog { font-size: 19px; color: #9A9AA2; }
 .clock { font-size: 19px; color: #9A9AA2; }
 .exname {
   font-size: 34px; color: #F5F5F7; font-weight: bold;
-  margin-top: 10px; lines: 2; text-overflow: ellipsis;
+  margin-top: 6px; lines: 2; text-overflow: ellipsis;
 }
-.dots { font-size: 24px; color: #C9F73A; margin-top: 6px; margin-bottom: 10px; }
+.dots { font-size: 24px; color: #C9F73A; margin-top: 4px; margin-bottom: 4px; lines: 1; text-overflow: ellipsis; }
 
-.lab { font-size: 19px; color: #9A9AA2; margin: 6px 0 6px 0; }
+.lab { font-size: 21px; color: #B4B4BC; margin: 3px 0; }
 .steprow {
   flex-direction: row; align-items: center; justify-content: space-between;
-  background-color: #101013; border-radius: 16px; padding: 10px 8px;
+  background-color: #101013; border-radius: 16px; padding: 4px 8px;
 }
 .step {
   width: 74px; height: 62px; line-height: 62px; text-align: center;
@@ -407,15 +422,15 @@ export default {
 }
 .wide { width: 108px; }
 .bigv { font-size: 46px; color: #ffffff; font-weight: bold; }
-.weight-step { width: 60px; }
+.weight-step { width: 64px; }
 .weight-value {
-  width: 120px; font-size: 36px; color: #ffffff; font-weight: bold; text-align: center;
+  width: 108px; font-size: 36px; color: #ffffff; font-weight: bold; text-align: center;
 }
 
 .btn-main {
   height: 82px; line-height: 82px; text-align: center;
   background-color: #C9F73A; color: #0A0A0A; border-radius: 20px;
-  font-size: 30px; font-weight: bold; margin-top: 14px; margin-bottom: 10px;
+  font-size: 30px; font-weight: bold; margin-top: 8px; margin-bottom: 6px;
 }
 .row2 { flex-direction: row; justify-content: space-between; }
 .btn-sec {
@@ -423,7 +438,7 @@ export default {
   background-color: #19191E; color: #F5F5F7; border-radius: 16px; font-size: 22px;
 }
 .danger { color: #f85149; }
-.link-end { font-size: 20px; color: #62626A; text-align: center; margin-top: 10px; }
+.link-end { height: 48px; line-height: 48px; font-size: 21px; color: #B4B4BC; text-align: center; margin-top: 4px; }
 
 .rest-lab { font-size: 22px; color: #9A9AA2; margin-top: 30px; text-align: center; }
 .rest-t { font-size: 84px; color: #C9F73A; font-weight: bold; text-align: center; margin-top: 8px; }
@@ -433,7 +448,7 @@ export default {
 }
 .bar-in { height: 14px; background-color: #C9F73A; border-radius: 7px; }
 .next { font-size: 19px; color: #9A9AA2; text-align: center; }
-.next-v { font-size: 28px; color: #F5F5F7; font-weight: bold; text-align: center; margin-top: 4px; }
+.next-v { font-size: 28px; color: #F5F5F7; font-weight: bold; text-align: center; margin-top: 4px; lines: 2; text-overflow: ellipsis; }
 .next-s { font-size: 24px; color: #C9F73A; text-align: center; margin-top: 2px; margin-bottom: 26px; }
 
 .sum-title { font-size: 34px; color: #F5F5F7; font-weight: bold; margin-top: 10px; }
