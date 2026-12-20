@@ -17,7 +17,7 @@
 手机端（安卓 openGym App）的 hub 集成见 [phone/README.md](../phone/README.md)；
 协议文档见仓库根 [`docs/`](../docs/)。
 
-当前手表版本为 1.0.10，修复 V4 首页的动作单列表滑动。配套安卓 App 使用 1.0.8。[正式签名 RPK](https://raw.githubusercontent.com/nine-orders/openGym_REDMIWatch/astrobox-release-1.0.10/astrobox/openGym-RedmiWatch5-LTNS-1.0.10.rpk) · [首页实施记录](../docs/watch-home-v4-20261126.md) · [手机同步修复记录](../docs/phone-sync-fix-20261126.md)
+当前手表版本为 1.0.10，修复 V4 首页的动作单列表滑动。配套安卓 App 使用 1.0.8。[正式签名 RPK](https://raw.githubusercontent.com/nine-orders/openGym_REDMIWatch/e76842b28d59491e3a7860058882f690ddcf50fa/astrobox/openGym-RedmiWatch5-LTNS-1.0.10.rpk) · [首页实施记录](../docs/watch-home-v4-20261126.md) · [手机同步修复记录](../docs/phone-sync-fix-20261126.md)
 
 ## 一、前置条件（一次性）
 
