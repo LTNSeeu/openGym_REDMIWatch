@@ -1,34 +1,90 @@
 <template>
   <div class="pg">
     <div class="header">
-      <text class="back" onclick="back">‹ 返回</text>
-      <text class="title">{{ storageView === '1' ? '本地存储' : '待同步记录' }}</text>
+      <text class="back-circle" onclick="back">‹</text>
+      <text class="title">历史记录</text>
     </div>
-    <text class="summary">{{ summary }}</text>
-    <scroll class="list">
-      <text class="note" if="{{ storageView === '1' }}">手机待发事件 {{ eventCount }}/{{ eventLimit }}。电脑整场记录容量取决于手表剩余空间。</text>
-      <text class="note" if="{{ ungrouped }}">另有 {{ ungrouped }} 条无法识别场次的旧记录。</text>
-      <text class="note" if="{{ received && rows.length }}">手机已接收的记录，请在手机训练历史确认。</text>
-      <div class="row" for="{{ (i, item) in rows }}">
-        <text class="name">{{ item.name }}</text>
-        <text class="meta">{{ item.date }} · {{ item.groupText }}</text>
-        <text class="status">{{ item.status }}</text>
+
+    <scroll class="list" scroll-y="true">
+      <!-- 本地保存的每场训练摘要：已同步留档回看，未同步带琥珀标记 -->
+      <div class="hist-card" for="{{ (i, h) in records }}">
+        <div class="hist-top">
+          <text class="hist-name">{{ h.name }}</text>
+          <text class="pill {{ h.pillClass }}">{{ h.status }}</text>
+        </div>
+        <text class="hist-meta">{{ h.meta }}</text>
       </div>
+
+      <!-- 队列里尚未落历史记录的场次（旧会话 / 无法归类的待发记录） -->
+      <div class="hist-card" for="{{ (i, item) in extraRows }}">
+        <div class="hist-top">
+          <text class="hist-name">{{ item.name }}</text>
+          <text class="pill pill-warn">待同步</text>
+        </div>
+        <text class="hist-meta">{{ item.meta }}</text>
+        <text class="hist-note">{{ item.status }}</text>
+      </div>
+
+      <div class="empty-card" if="{{ !records.length && !extraRows.length }}">
+        <text class="empty-title">暂无训练记录</text>
+        <text class="empty-sub">完成一场训练并保存后，会保存在这里。</text>
+      </div>
+
+      <text class="note" if="{{ ungrouped }}">另有 {{ ungrouped }} 条无法识别场次的旧记录。</text>
+      <text class="note" if="{{ received && extraRows.length }}">手机已接收的记录，请在手机训练历史确认。</text>
       <text class="note" if="{{ notice }}">{{ notice }}</text>
+
+      <!-- 队列占用：始终收在列表末尾 -->
+      <div class="queue-card">
+        <div class="queue-head">
+          <text class="queue-label">手表同步队列</text>
+          <div class="queue-valwrap">
+            <text class="queue-val">{{ eventCount }}</text>
+            <text class="queue-lim"> / {{ eventLimit }}</text>
+          </div>
+        </div>
+        <div class="qbar">
+          <div class="qbar-in" style="width: {{ queuePct }}%"></div>
+        </div>
+      </div>
     </scroll>
-    <text class="button" onclick="syncNow">{{ busy ? '正在同步…' : '立即同步 / 重试' }}</text>
+
+    <text class="button {{ hasPending ? '' : 'button-idle' }}" onclick="syncNow">{{ btnText }}</text>
   </div>
 </template>
 
 <script>
 import router from '@system.router'
+import { buzz } from '../../js/store'
 import { readDevice } from '../../js/connections'
 import { QUEUE_MAX } from '../../js/hub'
+import { todayISO } from '../../js/plan-choices'
 import { canSendPending, pendingText, readPending, refreshConnection, sendPending } from '../../js/home-sync'
 
+const pad2 = n => (n < 10 ? '0' : '') + n
+const fmtNum = n => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+
 export default {
-  data: { summary: '正在读取…', rows: [], eventCount: 0, eventLimit: QUEUE_MAX, ungrouped: 0, received: false, notice: '', busy: false },
+  data: {
+    summary: '正在读取…',
+    rows: [],
+    records: [],
+    extraRows: [],
+    pendingCount: 0,
+    btnText: '立即同步',
+    hasPending: false,
+    eventCount: 0,
+    eventLimit: QUEUE_MAX,
+    queuePct: 0,
+    ungrouped: 0,
+    received: false,
+    notice: '',
+    busy: false
+  },
   onShow() { return this.update() },
+  setBtn() {
+    this.btnText = this.busy ? '正在同步…' : (this.hasPending ? '立即同步 (' + this.pendingCount + ')' : '全部已同步')
+  },
   async update(phase, total) {
     const info = await readPending().catch(() => null)
     this.summary = pendingText(info, phase, total)
@@ -36,15 +92,56 @@ export default {
       this.eventCount = info.phoneEvents
       this.ungrouped = info.ungrouped
       this.received = info.received
+      this.hasPending = !!(info.count || info.ungrouped)
+      this.pendingCount = info.count || 0
       this.rows = info.rows.map(item => ({ ...item,
-        groupText: item.groups != null ? item.groups + ' 组已记录' : item.pendingGroups ? item.pendingGroups + ' 组待手机接收' : '组数未知' }))
+        groupText: item.groups != null ? item.groups + ' 组' : item.pendingGroups ? item.pendingGroups + ' 组待手机接收' : '组数未知' }))
+      const hist = Array.isArray(info.history) ? info.history : []
+      const today = todayISO(new Date())
+      this.records = hist.map(h => {
+        const at = Number(h.at) || 0
+        const hd = h.date || (at ? todayISO(new Date(at)) : '')
+        let when = hd
+        if (hd && hd === today && at) {
+          const d = new Date(at)
+          when = '今天 ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes())
+        } else if (hd && hd.length >= 10 && hd.charAt(4) === '-') {
+          when = Number(hd.slice(5, 7)) + '/' + Number(hd.slice(8, 10))
+        }
+        return {
+          id: h.id,
+          name: h.name || '训练',
+          meta: (when ? when + ' · ' : '') + (h.sets || 0) + ' 组 · ' + fmtNum(h.vol) + ' ' + (h.unit || 'kg'),
+          status: h.synced ? '已同步 ✓' : '待同步',
+          pillClass: h.synced ? 'pill-ok' : 'pill-warn'
+        }
+      })
+      this.extraRows = this.rows.filter(item => !hist.some(h =>
+        (h.name || '训练') === item.name && item.date && h.date && item.date.indexOf(h.date) === 0
+      )).map(item => {
+        let short = item.date || ''
+        if (short === today) short = '今天'
+        else if (short.length >= 10 && short.charAt(4) === '-') short = Number(short.slice(5, 7)) + '/' + Number(short.slice(8, 10))
+        return { name: item.name, meta: (short ? short + ' · ' : '') + item.groupText, status: item.status }
+      })
+    } else {
+      this.hasPending = false
+      this.pendingCount = 0
+      this.rows = []
+      this.records = []
+      this.extraRows = []
     }
+    const lim = this.eventLimit || 1
+    this.queuePct = Math.max(0, Math.min(100, Math.round(this.eventCount * 100 / lim)))
+    this.setBtn()
     return info
   },
   async syncNow() {
     if (this.busy) return
     this.busy = true
+    this.setBtn()
     this.notice = ''
+    buzz('short')
     let info
     try {
       info = await this.update()
@@ -64,23 +161,62 @@ export default {
     } catch (e) {
       this.notice = '未确认的训练仍保存在手表。'
       await this.update('failed')
-    } finally { this.busy = false }
+    } finally {
+      this.busy = false
+      this.setBtn()
+    }
   },
-  back() { if (!this.busy) router.back() }
+  back() { router.back() },
+  onBackPress() {
+    this.back()
+    return true
+  }
 }
 </script>
 
 <style>
-.pg { position: absolute; width: 432px; height: 514px; padding: 18px 22px; background-color: #000000; flex-direction: column; }
-.header { height: 57px; align-items: center; }
-.back { width: 100px; height: 51px; line-height: 51px; color: #B7F35C; font-size: 20px; }
-.title { color: #F5F7F2; font-size: 29px; font-weight: bold; }
-.summary { color: #FFCA81; font-size: 22px; height: 51px; line-height: 51px; lines: 1; text-overflow: ellipsis; }
-.list { height: 295px; flex-direction: column; }
-.note { color: #B8C3AB; font-size: 20px; line-height: 28px; margin-bottom: 8px; }
-.row { flex-direction: column; background-color: #151A13; border-radius: 16px; padding: 10px 14px; margin-bottom: 8px; }
-.name { font-size: 23px; font-weight: bold; color: #F0F4EB; lines: 1; text-overflow: ellipsis; }
-.meta { font-size: 18px; color: #B8C3AB; margin-top: 2px; }
-.status { font-size: 19px; color: #FFCA81; margin-top: 4px; }
-.button { height: 61px; line-height: 61px; margin-top: 9px; text-align: center; border-radius: 17px; background-color: #B7F35C; color: #152508; font-size: 22px; font-weight: bold; }
+.pg { position: absolute; width: 432px; height: 514px; padding: 24px 22px; background-color: #000000; flex-direction: column; }
+.header { height: 52px; flex-direction: row; align-items: center; margin-bottom: 10px; }
+.back-circle {
+  width: 48px; height: 48px; line-height: 46px; text-align: center;
+  border-radius: 24px; background-color: #19191E; color: #F5F5F7;
+  font-size: 34px; font-weight: bold;
+}
+.title { margin-left: 12px; color: #F5F5F7; font-size: 28px; font-weight: bold; }
+
+.list { width: 388px; height: 342px; flex-direction: column; }
+.hist-card {
+  width: 388px; padding: 12px 14px; margin-bottom: 10px; border-radius: 16px;
+  background-color: #101013; flex-direction: column;
+}
+.hist-top { width: 360px; flex-direction: row; align-items: center; justify-content: space-between; }
+.hist-name { flex: 1; font-size: 22px; font-weight: bold; color: #F5F5F7; lines: 1; text-overflow: ellipsis; margin-right: 8px; }
+.pill { height: 26px; line-height: 26px; padding: 0 9px; border-radius: 13px; font-size: 15px; font-weight: bold; }
+.pill-ok { background-color: #11271B; color: #35D07F; }
+.pill-warn { background-color: #2D2110; color: #FFCA81; }
+.hist-meta { font-size: 18px; color: #9A9AA2; margin-top: 4px; height: 24px; line-height: 24px; lines: 1; text-overflow: ellipsis; }
+.hist-note { font-size: 17px; color: #9A9AA2; margin-top: 2px; height: 22px; line-height: 22px; lines: 1; text-overflow: ellipsis; }
+
+.note { color: #9A9AA2; font-size: 17px; line-height: 24px; margin-bottom: 6px; lines: 2; }
+.empty-card { width: 388px; flex-direction: column; background-color: #101013; border-radius: 16px; padding: 18px 16px; margin-bottom: 10px; }
+.empty-title { font-size: 22px; font-weight: bold; color: #F5F5F7; }
+.empty-sub { font-size: 18px; color: #9A9AA2; margin-top: 6px; }
+
+.queue-card {
+  width: 388px; flex-direction: column; background-color: #101013; border-radius: 16px;
+  padding: 12px 14px; margin-bottom: 8px;
+}
+.queue-head { width: 360px; flex-direction: row; align-items: center; justify-content: space-between; }
+.queue-label { font-size: 18px; color: #B4B4BC; }
+.queue-valwrap { flex-direction: row; align-items: center; }
+.queue-val { font-size: 20px; color: #C9F73A; font-weight: bold; }
+.queue-lim { font-size: 16px; color: #9A9AA2; }
+.qbar { width: 360px; height: 10px; flex-direction: row; margin-top: 8px; border-radius: 5px; background-color: #19191E; }
+.qbar-in { height: 10px; flex-direction: row; border-radius: 5px; background-color: #C9F73A; }
+
+.button {
+  width: 388px; height: 60px; line-height: 60px; margin-top: 8px; text-align: center;
+  border-radius: 18px; background-color: #C9F73A; color: #0A0A0A; font-size: 23px; font-weight: bold;
+}
+.button-idle { background-color: #19191E; color: #9A9AA2; }
 </style>

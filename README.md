@@ -45,7 +45,7 @@
 
 ## 快速开始
 
-**当前手表版本为 1.0.10。** V4 首页可直接进入独立训练或同步手机，动作单超出一屏时可上下滑动。配套安卓 App 使用 1.0.8 手机同步修复版。[下载正式签名 RPK](https://raw.githubusercontent.com/nine-orders/openGym_REDMIWatch/e76842b28d59491e3a7860058882f690ddcf50fa/astrobox/openGym-RedmiWatch5-LTNS-1.0.10.rpk) · [首页实施与验收记录](docs/watch-home-v4-20261126.md) · [手机同步修复记录](docs/phone-sync-fix-20261126.md)
+**当前手表版本为 1.1.0（内部版本号 14，包名 `io.github.ltnseeu.opengym`）。** V4 训练界面已完成全面升级（原地调数、本场动作目录、操作说明、历史记录及休息/总结页优化）。配套安卓 App 已对齐至包名 `io.github.ltnseeu.opengym`（显示版本 1.4.3，内部版本号 31，沿用原正式签名）；改包名后手表与手机均按独立新应用安装，旧版数据不会自动迁移。[正式签名 RPK](downloads/openGym-RedmiWatch5-LTNS-1.1.0.rpk) · [历史 1.0.10 RPK](https://raw.githubusercontent.com/LTNSeeu/openGym_REDMIWatch/e76842b28d59491e3a7860058882f690ddcf50fa/astrobox/openGym-RedmiWatch5-LTNS-1.0.10.rpk) · [首页实施与验收记录](docs/watch-home-v4-20261126.md) · [手机同步修复记录](docs/phone-sync-fix-20261126.md)
 
 平时只戴手表训练，可以使用[电脑配对与离线训练](watch-app/README.md#电脑配对与离线训练)。
 先在电脑 openGym 配对并拉取动作单，训练后记录存于手表，回到电脑所在网络后自动补传。

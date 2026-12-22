@@ -1,5 +1,6 @@
 import { getData } from './api'
 import { connectionOwner, readConnection } from './connections'
+import { reconcileHistory, readHistory } from './history'
 import { flush, loadCachedState, phoneBatchFilter, QUEUE_MAX, syncSnapshot } from './hub'
 import { todayISO } from './plan-choices'
 import { buildPlanCache, computerCanSend, flushPending } from './session'
@@ -10,8 +11,8 @@ function dateOf(time) {
 }
 
 export async function readPending() {
-  const [computer, phone, state, received, phoneConnection] = await Promise.all([
-    readQueue('pending'), readQueue('hubQueue'), loadCachedState(), getJSON('hubReceived', false), readConnection('hub')
+  const [computer, phone, state, received, phoneConnection, history] = await Promise.all([
+    readQueue('pending'), readQueue('hubQueue'), loadCachedState(), getJSON('hubReceived', false), readConnection('hub'), readHistory()
   ])
   const rows = computer.filter(Boolean).map(w => ({
     key: 'pc-' + w.id,
@@ -46,14 +47,14 @@ export async function readPending() {
       status: item.owner === null ? '原手机未能确认' : item.legacyStart ? '旧训练 · 等待手机确认会话' : '待原手机接收' })
   }
   rows.sort((a, b) => b.date.localeCompare(a.date))
-  return { rows, count: rows.length, phoneEvents: phone.length, ungrouped, received,
+  return { rows, count: rows.length, phoneEvents: phone.length, ungrouped, received, history,
     nearLimit: phone.length >= Math.floor(QUEUE_MAX * 0.9), computer, phone }
 }
 
 export function pendingText(info, phase, total) {
   if (!info) return '暂无法读取同步记录'
   if (phase === 'sending') return '正在同步 ' + Math.max(0, total - info.count) + '/' + total + ' 场'
-  if (info.nearLimit) return '本地存储即将满 · ' + info.count + ' 场待同步'
+  if (info.nearLimit) return '同步记录即将满 · ' + info.count + ' 场待同步'
   if (phase === 'failed') return (info.count ? info.count + ' 场待同步 · ' : '') + '同步失败，点此重试'
   if (info.count) return info.count + ' 场训练待同步'
   if (info.ungrouped) return '有旧同步记录待处理'
@@ -89,8 +90,12 @@ export function canSendPending(info, device, liveWid) {
 
 export async function sendPending(device, onProgress, liveWid) {
   const { mode, connection } = device
-  if (mode === 'hub') return flush(connection, onProgress, true, liveWid)
-  return flushPending(connection, onProgress, true)
+  const result = mode === 'hub'
+    ? await flush(connection, onProgress, true, liveWid)
+    : await flushPending(connection, onProgress, true)
+  // 队列清空后把本地历史里「待同步」的记录对账为已同步（失败静默，下次再对）
+  try { await reconcileHistory() } catch (e) { }
+  return result
 }
 
 export function connectionFailure(error) {

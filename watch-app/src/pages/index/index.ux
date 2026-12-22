@@ -4,11 +4,21 @@
       <div class="brand">
         <image class="app-icon" src="/brand-icon.png"></image>
         <div class="wordmark">
-          <text class="brand-en">openGym</text>
           <text class="brand-zh">开炼</text>
+          <text class="brand-en">openGym</text>
         </div>
       </div>
-      <text class="settings" onclick="goSettings">设置</text>
+      <!-- 设置按钮：纯 CSS 齿轮（不依赖字体字形或位图，真机/模拟器渲染一致） -->
+      <div class="set-btn" onclick="goSettings">
+        <div class="gear">
+          <div class="tooth tooth-n"></div>
+          <div class="tooth tooth-s"></div>
+          <div class="tooth tooth-w"></div>
+          <div class="tooth tooth-e"></div>
+          <div class="gear-ring"></div>
+          <div class="gear-hole"></div>
+        </div>
+      </div>
     </div>
 
     <div class="device" onclick="goPair">
@@ -19,26 +29,34 @@
       <text class="switch">切换 ›</text>
     </div>
 
+    <!-- 独立训练卡：有未结束训练时动态提权为「继续训练」 -->
     <div class="independent" onclick="startTap">
       <div class="card-copy">
-        <text class="primary-title">独立训练</text>
-        <text class="primary-sub">{{ independentActive ? '继续本次训练' : '选择动作单' }}</text>
+        <text class="primary-title">{{ primaryTitle }}</text>
+        <text class="primary-sub">{{ independentSub }}</text>
       </div>
       <text class="primary-arrow">›</text>
     </div>
 
-    <div class="phone" onclick="phoneTap">
-      <div class="card-copy">
-        <text class="phone-title">同步手机</text>
+    <!-- 同步手机卡：默认墨绿底 #1F2910；手机正在训练（LIVE）时亮绿描边 + 更亮内底 #233310 -->
+    <div class="phone {{ phoneLive ? 'phone-live' : '' }}" onclick="phoneTap">
+      <div class="phone-copy">
+        <div class="phone-head">
+          <text class="phone-title">同步手机</text>
+          <text class="live-badge" if="{{ phoneLive }}">LIVE</text>
+        </div>
         <text class="phone-sub">{{ phoneLabel }}</text>
       </div>
       <text class="phone-arrow">›</text>
     </div>
 
-    <div class="pending" onclick="goPending">
-      <div class="{{ pendingClass }}"></div>
-      <text class="pending-label">{{ pendingLabel }}</text>
-      <text class="pending-arrow">›</text>
+    <!-- 底栏居中收拢：全部同步时平静墨绿，有待同步/失败才亮琥珀胶囊 -->
+    <div class="pend-wrap" onclick="goPending">
+      <div class="{{ pendingPillClass }}">
+        <div class="{{ pendingClass }} pend-dot"></div>
+        <text class="pending-label {{ pendingWarn ? 'pending-label-warn' : '' }}">{{ pendingLabel }}</text>
+        <text class="pending-arrow" if="{{ pendingWarn }}">›</text>
+      </div>
     </div>
   </div>
 </template>
@@ -46,24 +64,43 @@
 <script>
 import router from '@system.router'
 import { PHONE_REFRESH_MS, readDevice, takePhoneConfirmation } from '../../js/connections'
-import { getJSON } from '../../js/store'
+import { buzz, getJSON } from '../../js/store'
+import { totals } from '../../js/session'
+import { readyChoices } from '../../js/plan-choices'
 import { canSendPending, connectionFailure, pendingText, readPending, refreshConnection, sendPending } from '../../js/home-sync'
 
 export default {
   data: {
     independentActive: false,
+    independentSub: '选择动作单',
+    primaryTitle: '独立训练',
     deviceLabel: '正在读取连接…',
     connectionClass: 'dot dot-idle',
     phoneLabel: '需要连接手机',
+    phoneLive: false,
     pendingLabel: '正在读取同步记录…',
-    pendingClass: 'dot dot-idle'
+    pendingPillClass: 'pending-pill',
+    pendingClass: 'dot dot-idle',
+    pendingWarn: false
   },
   async onShow() {
     this.stopRefresh()
     const view = this._view = {}
-    const [device, active] = await Promise.all([readDevice(), getJSON('active', null)])
+    const [device, active, phonePlan] = await Promise.all([readDevice(), getJSON('active', null), getJSON('phonePlan', null)])
     if (this._view !== view) return
     this.independentActive = !!active
+    this.primaryTitle = active ? '继续训练' : '独立训练'
+    if (active && Array.isArray(active.entries) && active.entries.length) {
+      const t = totals(active)
+      const title = active.name || '独立训练'
+      this.independentSub = title + ' · ' + t.done + '/' + t.total + ' 组'
+    } else if (active) {
+      this.independentSub = '继续本次训练'
+    } else {
+      const today = readyChoices(phonePlan).filter(c => c.today)[0]
+      const todayName = today && today.session && today.session.name
+      this.independentSub = todayName ? '今日：' + todayName : '选择动作单'
+    }
     const confirmation = takePhoneConfirmation(this.$app, device)
     if (!confirmation) this.setConnection(device, device.connection ? 'connecting' : 'unpaired')
     const pending = this.updatePending(view)
@@ -77,30 +114,34 @@ export default {
     this._view = null
     if (this._poll != null) { clearTimeout(this._poll); this._poll = null }
   },
+  // 状态文案压到 4–6 字样式的短标签：电脑 · 离线 / 手机 · 待开练 / 手机 · 训练中
   setConnection(device, status, live) {
     const phone = device.mode === 'hub'
     const name = phone ? '手机' : '电脑'
     this.deviceLabel = {
       unpaired: device.mode === 'offline' ? '离线模式' : '未配对',
-      connecting: '正在连接' + name,
-      online: name + '已连接',
-      offline: phone ? '手机未连接' : '电脑离线 · 已保存连接',
-      error: name + '通信异常'
+      connecting: name + ' · 连接中',
+      online: name + ' · 已连接',
+      offline: phone ? '手机 · 离线' : '电脑 · 离线',
+      error: name + ' · 异常'
     }[status]
+    this.phoneLive = !!(phone && device.connection && status === 'online' && live && live.active)
     this.connectionClass = status === 'online' ? 'dot dot-live' : status === 'error' ? 'dot dot-warn' : 'dot dot-idle'
     if (!phone || !device.connection) {
       this.phoneLabel = device.connection ? '切换至手机连接' : '需要连接手机'
     } else if (status === 'online') {
-      this.phoneLabel = !live ? '等待手机更新状态' : live.active ? '手机训练中' : '等待手机开始训练'
+      this.phoneLabel = live && live.active ? '手机 · 训练中' : (live ? '手机 · 待开练' : '手机 · 待同步')
     } else {
-      this.phoneLabel = status === 'connecting' ? '正在检查训练状态' : '同步异常 · 点击重试'
+      this.phoneLabel = status === 'connecting' ? '手机 · 检查中' : '手机 · 同步异常'
     }
   },
   async updatePending(view, phase, total) {
     const info = await readPending().catch(() => null)
     if (this._view === view) {
       this.pendingLabel = pendingText(info, phase, total)
-      this.pendingClass = !info || info.count || info.ungrouped || phase === 'failed' ? 'dot dot-warn' : 'dot dot-live'
+      this.pendingWarn = !info || !!(info.count || info.ungrouped || phase === 'failed')
+      this.pendingPillClass = this.pendingWarn ? 'pending-pill pending-pill-warn' : 'pending-pill'
+      this.pendingClass = !info ? 'dot dot-idle' : (this.pendingWarn ? 'dot dot-warn' : 'dot dot-ok')
     }
     return info
   },
@@ -144,48 +185,75 @@ export default {
     }
   },
   async startTap() {
+    buzz('short')
     const active = await getJSON('active', null)
     if (active) router.push({ uri: '/pages/session' })
     else router.push({ uri: '/pages/pick', params: { mode: 'independent' } })
   },
   async phoneTap() {
+    buzz('short')
     const device = await readDevice()
     if (device.mode === 'hub' && device.connection) router.push({ uri: '/pages/session2', params: { follow: '1' } })
     else router.push({ uri: '/pages/pair', params: { focus: 'hub' } })
   },
-  goPair() { router.push({ uri: '/pages/pair' }) },
-  goSettings() { router.push({ uri: '/pages/settings' }) },
-  goPending() { router.push({ uri: '/pages/pending' }) }
+  goPair() { buzz('short'); router.push({ uri: '/pages/pair' }) },
+  goSettings() { buzz('short'); router.push({ uri: '/pages/settings' }) },
+  goPending() { buzz('short'); router.push({ uri: '/pages/pending' }) }
 }
 </script>
 
 <style>
-.pg { position: absolute; width: 432px; height: 514px; padding: 20px 24px; background-color: #000000; flex-direction: column; }
-.head { height: 77px; align-items: center; justify-content: space-between; margin-bottom: 9px; }
-.brand { align-items: center; }
-.app-icon { width: 49px; height: 49px; border-radius: 12px; margin-right: 11px; }
-.wordmark { flex-direction: column; }
-.brand-en { color: #F5F7F2; font-size: 29px; font-weight: bold; }
-.brand-zh { color: #A8B098; font-size: 17px; }
-.settings { width: 76px; height: 55px; line-height: 55px; background-color: #181D15; border-radius: 17px; color: #F0F4EB; text-align: center; font-size: 20px; }
-.device { height: 58px; padding: 0 16px; margin-bottom: 12px; border-radius: 17px; background-color: #141912; align-items: center; justify-content: space-between; }
-.device-info { align-items: center; }
-.dot { width: 9px; height: 9px; border-radius: 5px; margin-right: 10px; }
-.dot-idle { background-color: #87917D; }
-.dot-live { background-color: #B7F35C; }
-.dot-warn { background-color: #FFBF63; }
-.device-label { color: #D9E7C6; font-size: 20px; }
-.switch { color: #B7F35C; font-size: 19px; }
-.independent { height: 125px; padding: 0 22px; margin-bottom: 12px; border-radius: 25px; background-color: #B7F35C; align-items: center; justify-content: space-between; }
-.card-copy { flex-direction: column; }
-.primary-title { color: #152508; font-size: 35px; font-weight: bold; }
-.primary-sub { color: #344A1F; font-size: 22px; margin-top: 4px; }
-.primary-arrow { color: #263D12; font-size: 45px; }
-.phone { height: 103px; padding: 0 22px; margin-bottom: 9px; border-radius: 22px; background-color: #213819; align-items: center; justify-content: space-between; }
-.phone-title { color: #F2F7EB; font-size: 29px; font-weight: bold; }
-.phone-sub { color: #B7F35C; font-size: 20px; margin-top: 4px; }
-.phone-arrow { color: #B7F35C; font-size: 38px; }
-.pending { height: 61px; padding: 0 13px; align-items: center; }
-.pending-label { flex: 1; color: #FFCA81; font-size: 19px; lines: 1; text-overflow: ellipsis; }
-.pending-arrow { color: #FFCA81; font-size: 26px; }
+/* 曜黑极简 OLED Mono（对齐 redmi-watch5-ux-compare-v4.html After 规格）
+ * 底 #000000 · 容器 #101013 · 次级钮 #19191E · 强调 #C9F73A
+ * 主文字 #F5F5F7 · 次级 #9A9AA2 · 琥珀提示 #FFCA81 */
+.pg { position: absolute; width: 432px; height: 514px; padding: 20px 24px 24px 24px; background-color: #000000; flex-direction: column; }
+.head { height: 56px; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 10px; padding: 0 4px; }
+.brand { flex-direction: row; align-items: center; }
+.app-icon { width: 44px; height: 44px; border-radius: 12px; margin-right: 10px; }
+.wordmark { flex-direction: row; align-items: flex-end; }
+.brand-zh { color: #F5F5F7; font-size: 26px; font-weight: bold; height: 34px; line-height: 34px; }
+.brand-en { color: #9A9AA2; font-size: 18px; font-weight: bold; height: 26px; line-height: 26px; margin-left: 6px; }
+
+.set-btn { width: 48px; height: 48px; border-radius: 24px; background-color: #19191E; flex-direction: row; align-items: center; justify-content: center; }
+.gear { position: relative; width: 28px; height: 28px; flex-direction: row; align-items: center; justify-content: center; }
+.tooth { position: absolute; width: 6px; height: 6px; border-radius: 2px; background-color: #F5F5F7; flex-direction: column; }
+.tooth-n { left: 11px; top: 0px; }
+.tooth-s { left: 11px; top: 22px; }
+.tooth-w { left: 0px; top: 11px; }
+.tooth-e { left: 22px; top: 11px; }
+.gear-ring { width: 22px; height: 22px; border-radius: 11px; background-color: #F5F5F7; flex-direction: column; }
+.gear-hole { position: absolute; left: 8px; top: 8px; width: 12px; height: 12px; border-radius: 6px; background-color: #19191E; flex-direction: column; }
+
+.device { height: 54px; flex-direction: row; padding: 0 16px; margin-bottom: 12px; border-radius: 18px; background-color: #101013; align-items: center; justify-content: space-between; }
+.device-info { flex: 1; flex-direction: row; align-items: center; margin-right: 8px; }
+.dot { width: 10px; height: 10px; border-radius: 5px; margin-right: 10px; }
+.dot-idle { background-color: #9A9AA2; }
+.dot-live { background-color: #C9F73A; }
+.dot-warn { background-color: #FFCA81; }
+.dot-ok { background-color: #35D07F; }
+.device-label { flex: 1; color: #F5F5F7; font-size: 21px; font-weight: bold; lines: 1; text-overflow: ellipsis; }
+.switch { color: #C9F73A; font-size: 20px; font-weight: bold; }
+
+.independent { height: 132px; flex-direction: row; padding: 0 22px; margin-bottom: 12px; border-radius: 26px; background-color: #C9F73A; align-items: center; justify-content: space-between; }
+.card-copy { flex: 1; flex-direction: column; margin-right: 8px; }
+.primary-title { color: #0A0A0A; font-size: 34px; font-weight: bold; height: 42px; line-height: 42px; }
+.primary-sub { color: #1E2E05; font-size: 21px; font-weight: bold; margin-top: 6px; height: 28px; line-height: 28px; lines: 1; text-overflow: ellipsis; }
+.primary-arrow { color: #0A0A0A; font-size: 44px; font-weight: bold; }
+
+.phone { height: 108px; flex-direction: row; padding: 0 22px; margin-bottom: 12px; border-radius: 24px; background-color: #1F2910; border: 2px solid #1F2910; align-items: center; justify-content: space-between; }
+.phone-live { background-color: #233310; border: 2px solid #C9F73A; }
+.phone-copy { flex: 1; flex-direction: column; margin-right: 8px; }
+.phone-head { height: 36px; flex-direction: row; align-items: center; }
+.phone-title { color: #F5F5F7; font-size: 28px; font-weight: bold; height: 36px; line-height: 36px; }
+.live-badge { height: 26px; line-height: 26px; padding: 0 8px; margin-left: 8px; border-radius: 13px; background-color: #C9F73A; color: #0A0A0A; font-size: 15px; font-weight: bold; }
+.phone-sub { color: #C9F73A; font-size: 20px; margin-top: 5px; height: 28px; line-height: 28px; lines: 1; text-overflow: ellipsis; }
+.phone-arrow { color: #C9F73A; font-size: 38px; }
+
+.pend-wrap { flex: 1; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 2px; }
+.pending-pill { height: 48px; padding: 0 20px; border-radius: 24px; background-color: #111411; flex-direction: row; align-items: center; }
+.pending-pill-warn { background-color: #2D2110; border: 1px solid #8A6B3A; }
+.pend-dot { margin-right: 8px; }
+.pending-label { color: #8DE0B2; font-size: 20px; font-weight: bold; lines: 1; }
+.pending-label-warn { color: #FFCA81; }
+.pending-arrow { color: #FFCA81; font-size: 22px; font-weight: bold; margin-left: 6px; }
 </style>

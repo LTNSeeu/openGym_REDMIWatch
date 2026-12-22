@@ -2,153 +2,250 @@
   <div class="pg">
     <text class="loading" if="{{ !ready }}">载入中…</text>
 
-    <div class="col" if="{{ ready && err }}">
+    <div class="col err-box" if="{{ ready && err }}">
       <text class="err">{{ err }}</text>
       <text class="btn-sec" onclick="goHome">返回主页</text>
     </div>
 
-    <div class="col wait-card" if="{{ ready && phase === 'waiting' }}">
+    <div class="col wait-card" if="{{ ready && !err && phase === 'waiting' }}">
       <text class="sum-title">同步手机</text>
       <text class="wait-status">{{ phoneNotice }}</text>
       <text class="btn-main" onclick="retryPhone">立即刷新</text>
-      <text class="btn-sec" onclick="goHome">返回首页</text>
+      <text class="btn-sec wait-back" onclick="goHome">返回首页</text>
     </div>
 
-    <!-- ============ 训练界面 ============ -->
-    <scroll class="train-scroll" scroll-y="true" if="{{ ready && !err && phase === 'train' && !trainingActions }}">
-    <div class="col">
-      <div class="top">
-        <text class="prog">{{ prog }}</text>
-        <text class="clock">{{ elapsed }}</text>
-        <text class="more" onclick="showActions">更多</text>
-      </div>
-      <text class="phone-notice" if="{{ phoneNotice }}">{{ phoneNotice }}</text>
-      <text class="exname">{{ curName }}</text>
-      <!-- 圆点逐个可点（找回被跳过的组）；右侧标签：热身 / 超级组（对齐 Apple Watch 版 tags） -->
-      <div class="inrow">
-        <div class="dotsrow">
-          <text class="dot {{ d.c }}" for="{{ (j, d) in dotList }}" onclick="dotTap(j)">{{ d.ch }}</text>
+    <!-- ================= 训练主屏：432×514 单屏锁定（无外层滚动），四区块纵向均衡 ================= -->
+    <div class="train" if="{{ ready && !err && phase === 'train' && !trainingActions && !guideOpen }}">
+      <!-- ① 顶栏：进度胶囊 + 用时 + ⋯ 更多 -->
+      <div class="col topwrap">
+        <div class="top">
+          <div class="prog-pill" onclick="openCatalog">
+            <text class="prog-accent">{{ progAccent }}</text>
+            <text class="prog-rest">{{ progRest }}</text>
+          </div>
+          <text class="clock">{{ elapsed }}</text>
+          <div class="more" onclick="showActions"><div class="mdot"></div><div class="mdot"></div><div class="mdot"></div></div>
         </div>
-        <div class="tags">
+        <text class="phone-notice" if="{{ phoneNotice }}">{{ phoneNotice }}</text>
+      </div>
+
+      <!-- ② 动作信息：动作名 + 组进度圆点行 + 标签 / 第 X/Y 组 -->
+      <div class="hdr">
+        <text class="exname {{ longName ? 'exname-long' : '' }}">{{ curName }}</text>
+        <div class="meta">
+          <div class="dots-scroll">
+            <div class="dotsrow">
+              <div class="dot-box" for="{{ (j, d) in dotList }}" onclick="dotTap(j)">
+                <div class="dot-ring" if="{{ d.kind === 'ring' }}"><div class="dot dot-cur"></div></div>
+                <div class="dot {{ d.c }}" if="{{ d.kind === 'dot' }}"></div>
+                <text class="dot-txt {{ d.c }}" if="{{ d.kind === 'txt' }}">{{ d.ch }}</text>
+              </div>
+            </div>
+          </div>
           <text class="tag" if="{{ curWarmup }}">热身</text>
           <text class="tag tgroup" if="{{ hasGroup }}">超级组</text>
+          <text class="setlab">{{ setLabel }}</text>
         </div>
       </div>
 
-      <div class="col" if="{{ !curCardio }}">
-        <text class="lab">重量 {{ unit }}</text>
-        <div class="steprow">
-          <text class="step weight-step" onclick="wStep(-25)">-2.5</text>
-          <text class="step weight-step" onclick="wStep(-5)">-0.5</text>
-          <text class="weight-value">{{ dispW > 0 ? dispW : '自重' }}</text>
-          <text class="step weight-step" onclick="wStep(5)">+0.5</text>
-          <text class="step weight-step" onclick="wStep(25)">+2.5</text>
+      <!-- ③ 双调参卡片：重量 / 次数（秒数）。左右大按钮点按 + 中央数值区直接上下拖拽连续微调（零节点重建、不卡顿） -->
+      <div class="dials" if="{{ !curCardio }}">
+        <div class="dial {{ focusField === 'weight' ? 'dial-focus' : '' }}">
+          <text class="dial-btn {{ focusField === 'weight' ? 'dial-btn-focus' : '' }}" onclick="wMinus">-{{ weightStepLabel }}</text>
+          <div class="dial-val" onclick="tapWeight" ontouchstart="wTouchStart" ontouchmove="onDialTouchMove" ontouchend="onDialTouchEnd" ontouchcancel="onDialTouchEnd">
+            <div class="dial-line">
+              <text class="dial-num">{{ dispW > 0 ? dispW : '自重' }}</text>
+              <text class="dial-unit {{ focusField === 'weight' ? 'unit-focus' : '' }}" if="{{ dispW > 0 }}">{{ unit }}</text>
+            </div>
+            <text class="dial-sub {{ focusField === 'weight' ? 'sub-focus' : '' }}">重量</text>
+          </div>
+          <text class="dial-btn {{ focusField === 'weight' ? 'dial-btn-focus' : '' }}" onclick="wPlus">+{{ weightStepLabel }}</text>
+          <div class="dial-tick" if="{{ focusField === 'weight' }}"></div>
         </div>
-        <text class="lab">{{ modeSec ? '秒数' : '次数' }}</text>
-        <div class="steprow">
-          <text class="step wide" onclick="rStep(-1)">-1</text>
-          <text class="bigv">{{ dispR }}</text>
-          <text class="step wide" onclick="rStep(1)">+1</text>
+        <div class="dial {{ focusField === 'reps' ? 'dial-focus' : '' }}">
+          <text class="dial-btn {{ focusField === 'reps' ? 'dial-btn-focus' : '' }}" onclick="rMinus">{{ modeSec ? '-5s' : '-1' }}</text>
+          <div class="dial-val" onclick="tapReps" ontouchstart="rTouchStart" ontouchmove="onDialTouchMove" ontouchend="onDialTouchEnd" ontouchcancel="onDialTouchEnd">
+            <div class="dial-line">
+              <text class="dial-num">{{ dispR }}</text>
+              <text class="dial-unit {{ focusField === 'reps' ? 'unit-focus' : '' }}">{{ modeSec ? 's' : '次' }}</text>
+            </div>
+            <text class="dial-sub {{ focusField === 'reps' ? 'sub-focus' : '' }}">{{ modeSec ? '秒数' : '次数' }}</text>
+          </div>
+          <text class="dial-btn {{ focusField === 'reps' ? 'dial-btn-focus' : '' }}" onclick="rPlus">{{ modeSec ? '+5s' : '+1' }}</text>
+          <div class="dial-tick" if="{{ focusField === 'reps' }}"></div>
         </div>
       </div>
-      <text class="cardiohint" if="{{ curCardio }}">有氧组：不带数值，数值在手机端记</text>
+      <div class="cardio-box" if="{{ curCardio }}">
+        <text class="cardio-title">有氧组</text>
+        <text class="cardio-sub">不带数值，数值在手机端记</text>
+      </div>
 
-      <!-- 单侧组：L/R 双按钮各记一侧（S6）；普通组：完成本组。
-           跳过 = 导航行「跳过这组」两段点按确认（Vela 实测 onlongpress 不触发、900ms 松开算
-           click，不能用长按承载跳过，见 s6 文档） -->
+      <!-- ④ 主按钮：永远在首屏；单侧组为左右双按钮 -->
       <text class="btn-main" if="{{ !perSide }}" onclick="doneTap">完成本组</text>
-      <div class="row2" if="{{ perSide }}">
-        <text class="btn-sec {{ lDone ? 'dim' : '' }}" onclick="sideTap('L')">{{ lDone ? '左 ✓' : '完成左侧' }}</text>
-        <text class="btn-sec {{ rDone ? 'dim' : '' }}" onclick="sideTap('R')">{{ rDone ? '右 ✓' : '完成右侧' }}</text>
+      <div class="side-row" if="{{ perSide }}">
+        <text class="btn-side {{ lDone ? 'btn-side-done' : 'btn-side-main' }}" onclick="sideTap('L')">{{ lDone ? '左 ✓' : '完成左侧' }}</text>
+        <text class="btn-side {{ rDone ? 'btn-side-done' : 'btn-side-main' }}" onclick="sideTap('R')">{{ rDone ? '右 ✓' : '完成右侧' }}</text>
       </div>
-      <text class="warn" if="{{ actionError }}">{{ actionError }}</text>
-    </div>
-    </scroll>
-    <div class="col actions" if="{{ ready && !err && phase === 'train' && trainingActions }}">
-      <text class="sum-title">训练操作</text>
-      <div class="row2 actions-row">
-        <text class="btn-sec" onclick="prevEx">上一动作</text>
-        <text class="btn-sec" onclick="nextEx">下一动作</text>
-      </div>
-      <text class="action-wide {{ skipConfirm ? 'skip-confirm' : '' }}" onclick="skipTap">{{ skipConfirm ? '确认跳过' : '跳过这组' }}</text>
-      <text class="action-wide action-end" onclick="endTap">结束训练</text>
-      <text class="btn-main" onclick="hideActions">返回训练</text>
+      <text class="train-err" if="{{ actionError }}">{{ actionError }}</text>
     </div>
 
-    <!-- ============ 休息界面 ============ -->
-    <div class="col" if="{{ ready && !err && phase === 'rest' }}">
-      <text class="rest-lab">休息中</text>
-      <text class="rest-t">{{ restTxt }}</text>
-      <div class="bar">
-        <div class="bar-in" style="width: {{ restBar }}%"></div>
+    <!-- ================= 本场动作（2 步直达目录）：列表 + [跳过本组 | 结束训练]（操作说明入口收进 设置 → 操作说明） ================= -->
+    <div class="col subpage" if="{{ ready && !err && phase === 'train' && trainingActions }}">
+      <div class="subhead">
+        <text class="back-circle" onclick="hideActions">‹</text>
+        <text class="subtitle">本场动作</text>
+        <text class="step-tag">{{ catalogPos }}</text>
       </div>
-      <text class="next">下一组</text>
-      <text class="next-v">{{ nextName }}</text>
-      <text class="next-s">{{ nextSetTxt }}</text>
-      <div class="row2">
-        <text class="btn-sec" onclick="restAdd">+30 秒</text>
-        <text class="btn-sec" onclick="restSkip">跳过休息</text>
-      </div>
-      <text class="link-end" onclick="endTap">结束训练</text>
-    </div>
-
-    <!-- ============ 总结界面 ============ -->
-    <div class="col" if="{{ ready && !err && phase === 'summary' }}">
-      <text class="sum-title">训练完成</text>
-      <text class="sum-big">{{ sumSets }} 组 · {{ sumVol }} {{ unit }}</text>
-      <text class="sum-min">用时约 {{ sumMin }} 分钟</text>
-      <text class="sum-pr" if="{{ sumPrs }}">PR：{{ sumPrs }}</text>
-      <scroll class="sum-list">
-        <text class="sum-line" for="{{ (i, ln) in sumList }}">{{ ln }}</text>
+      <scroll class="catalog-list" scroll-y="true">
+        <div class="ex-row {{ i === exI ? 'ex-cur' : (en.done >= en.total ? 'ex-done' : '') }}" for="{{ (i, en) in catalog }}" onclick="pickEntry(i)">
+          <text class="ex-name">{{ en.idx }}. {{ en.name }}</text>
+          <text class="ex-prog {{ i === exI ? 'prog-cur' : (en.done >= en.total ? 'prog-done' : '') }}">{{ en.done }}/{{ en.total }}</text>
+        </div>
+        <div class="dir-btns">
+          <text class="dir-btn dir-skip {{ skipConfirm ? 'skip-confirm' : '' }}" onclick="skipTap">{{ skipConfirm ? '确认跳过' : '跳过本组' }}</text>
+          <text class="dir-btn dir-end {{ endConfirm ? 'end-confirm' : '' }}" onclick="requestEndTap">{{ endConfirm ? '确认结束' : '结束训练' }}</text>
+        </div>
       </scroll>
-      <text class="btn-main" if="{{ saveState !== 1 }}" onclick="saveTap">{{ busy ? '同步中…' : (saveState === 2 ? '重试同步' : (endedOnPhone ? '同步手表记录' : '结束并同步')) }}</text>
-      <text class="ok" if="{{ saveState === 1 }}">{{ endedOnPhone ? '手机已结束训练，请查看历史' : '手机已接收，历史请在手机确认' }}</text>
-      <text class="warn" if="{{ saveState === 2 }}">未送达：{{ syncMsg }}（稍后自动补投）</text>
-      <div class="row2">
-        <text class="btn-sec" onclick="goHome">返回</text>
-        <!-- v2 停止语义（S7 按 s7-real-device 发现 1 定稿文案）：abandon = 本端停止跟踪，
-             已记的组手机照收、手机端训练继续（回手机上结束）；文案明确「手机继续」 -->
-        <div class="btn-sec danger qstop" if="{{ saveState !== 1 }}" onclick="quitTap">
-          <text if="{{ confirmQuit }}">再点一次确认停止</text>
-          <text if="{{ !confirmQuit }}">手表停止跟踪</text>
-          <text if="{{ !confirmQuit }}">（手机继续）</text>
+    </div>
+
+    <!-- ================= 操作说明（首次进入训练自动弹 1 次） ================= -->
+    <div class="col subpage" if="{{ ready && !err && guideOpen }}">
+      <div class="subhead">
+        <text class="back-circle" onclick="closeGuide">‹</text>
+        <text class="subtitle">操作说明</text>
+      </div>
+      <scroll class="guide-scroll" scroll-y="true">
+        <div class="guide-card" for="{{ (i, g) in guideCards }}">
+          <text class="guide-title">{{ g.title }}</text>
+          <text class="guide-body">{{ g.body }}</text>
+        </div>
+        <text class="guide-ok" onclick="closeGuide">知道了</text>
+      </scroll>
+    </div>
+
+    <!-- ================= 休息界面：右上「结束训练」两段确认 + 预告卡 ================= -->
+    <div class="rest" if="{{ ready && !err && phase === 'rest' }}">
+      <div class="rest-top">
+        <text class="rest-lab">组间休息</text>
+        <text class="end-pill {{ endConfirm ? 'end-pill-confirm' : '' }}" onclick="requestEndTap">{{ endConfirm ? '确认结束' : '结束训练' }}</text>
+      </div>
+      <div class="col rest-mid">
+        <text class="rest-t">{{ restTxt }}</text>
+        <div class="bar">
+          <div class="bar-in" style="width: {{ restBar }}%"></div>
         </div>
       </div>
+      <div class="next-card {{ restIsSwitch ? 'next-card-switch' : 'next-card-same' }}">
+        <div class="next-head">
+          <text class="next-badge {{ restIsSwitch ? 'badge-switch' : 'badge-same' }}">{{ restBadge }}</text>
+          <text class="next-target {{ restIsSwitch ? 'target-switch' : '' }}">{{ nextSetTxt }}</text>
+        </div>
+        <text class="next-name">{{ nextName }}</text>
+      </div>
+      <div class="rest-actions">
+        <text class="rest-add" onclick="restAdd">+30 秒</text>
+        <text class="rest-skip" onclick="restSkip">跳过休息</text>
+      </div>
     </div>
+
+    <!-- ================= 总结界面：整页单一 scroll，顺序严格固定 ================= -->
+    <scroll class="sum-scroll" scroll-y="true" if="{{ ready && !err && phase === 'summary' }}">
+      <div class="col sumwrap">
+        <!-- 1 核心数据（+PR） -->
+        <text class="sum-title">训练完成</text>
+        <div class="hero">
+          <div class="stat">
+            <text class="stat-v">{{ sumSets }}</text>
+            <text class="stat-l">完成组</text>
+          </div>
+          <div class="stat">
+            <text class="stat-v">{{ sumVolDisp }}</text>
+            <text class="stat-l">总容量</text>
+          </div>
+          <div class="stat">
+            <text class="stat-v">{{ sumMinDisp }}</text>
+            <text class="stat-l">用时</text>
+          </div>
+        </div>
+        <div class="pr-pill" if="{{ sumPrs }}">
+          <text class="pr-txt">★ 新纪录（PR）· {{ sumPrs }}</text>
+        </div>
+
+        <!-- 2 同步与历史保存状态条（已同步 / 已存手表待同步） -->
+        <div class="banner banner-ok" if="{{ saveState === 1 }}">
+          <text class="banner-title banner-title-ok">✓ 已同步 · 历史记录已保存</text>
+          <text class="banner-sub">已写入 openGym 历史，手表历史可查看</text>
+        </div>
+        <div class="banner banner-warn" if="{{ saveState === 2 }}">
+          <text class="banner-title banner-title-warn">{{ syncStatus }}</text>
+          <text class="banner-sub">{{ syncDetail }}</text>
+        </div>
+
+        <!-- 3 主按钮：保存并同步 / 返回首页（已同步）/ 重试同步 -->
+        <text class="btn-main sum-btn" if="{{ saveState === 0 }}" onclick="saveTap">{{ busy ? '同步中…' : '保存并同步' }}</text>
+        <text class="btn-main sum-btn-ok" if="{{ saveState === 1 }}" onclick="goHome">返回首页</text>
+        <text class="btn-main sum-btn-warn" if="{{ saveState === 2 }}" onclick="saveTap">{{ busy ? '同步中…' : '重试同步' }}</text>
+
+        <!-- 4 紧接下方：继续训练 / 手表退出（两段确认）；已存待同步时为 返回首页 / 历史记录 -->
+        <div class="row2 sum-row" if="{{ saveState === 0 }}">
+          <text class="btn-sec2" if="{{ canResume }}" onclick="resumeTrain">继续训练</text>
+          <text class="btn-sec2" if="{{ !canResume }}" onclick="goHome">返回首页</text>
+          <text class="btn-sec2 danger" onclick="quitTap">{{ confirmQuit ? '确认退出' : '手表退出' }}</text>
+        </div>
+        <div class="row2 sum-row" if="{{ saveState === 2 }}">
+          <text class="btn-sec2" onclick="goHome">返回首页</text>
+          <text class="btn-sec2 hist" onclick="goHistory">历史记录</text>
+        </div>
+
+        <!-- 5 最底部：动作明细（动作名称 / 重量×次数 / 组数 三列对齐） -->
+        <text class="detail-title">动作明细</text>
+        <div class="detail-card" for="{{ (i, d) in sumList }}">
+          <text class="d-name">{{ d.name }}</text>
+          <text class="d-load">{{ d.load }}</text>
+          <text class="d-sets">{{ d.sets }}</text>
+        </div>
+        <div class="detail-card" if="{{ !sumList.length }}">
+          <text class="d-empty">本场没有已完成的组</text>
+        </div>
+      </div>
+    </scroll>
 
     <!-- ============ 挑选手机端下发的就绪会话 ============ -->
-    <div class="col" if="{{ ready && !err && phase === 'others' }}">
+    <div class="col others" if="{{ ready && !err && phase === 'others' }}">
       <text class="sum-title">今天没有安排</text>
       <text class="others-hint">也可以从这些动作单开始：</text>
-      <scroll class="others-list">
+      <scroll class="others-list" scroll-y="true">
         <text class="btn-sec others-row" for="{{ (i, o) in others }}" onclick="startOther(i)">{{ o.name }}</text>
       </scroll>
-      <text class="link-end" onclick="goHome">先不了</text>
+      <text class="btn-sec" onclick="goHome">先不了</text>
     </div>
   </div>
 </template>
 
 <script>
-// v2 会话页（S4 建，S6 补全 UI 语义）：手机 hub 下发的快照（session-core 状态机）驱动，
+// v2 会话页（手机同步跟记）：手机 hub 下发的快照（session-core 状态机）驱动，
 // 记组/开局/结束产出事件交 hub.js 的本地队列上报（ack 后删队），手机端负责落库训练。
-// S6 接入 session-core 的全部展示语义（对齐 Apple Watch 版 OpenGymWatchApp.swift）：
-//   跳过 = 「跳过这组」两段点按确认（Apple 是长按弹确认框；Vela 实测 onlongpress 不触发、
-//          900ms 松开算 click，长按承载不了跳过，改专用键）；被跳的组圆点变 ✕、点它找回；
-//   单侧组 = L/R 双按钮各记一侧（Apple 是单键自动轮流 + Left/Right 标签）；
-//   热身/超级组标签；进度与总结排除热身组（progress/summary 口径在 core）；
-//   有氧组不带数值（数值在手机端记）；计时组记秒；restSec=0 不休息。
-// 与 v1 页面（pages/session，直连 PC 整档 PUT）并存：v1 保留为 fallback（S6 决定，
-// 见 docs/watch-v2/s6-ui-integration.md）。
+// 与 v1 独立训练页（pages/session）保持同一套 v4 视觉与交互：
+//   432×514 单屏四区块不滚动、焦点调参卡 + 表冠直调、本场动作目录、操作说明、
+//   休息预告卡 + 右上结束两段确认、整页滚动总结页与本地历史写入。
 import router from '@system.router'
 import { buzz, getJSON, readQueue, setJSON } from '../../js/store'
 import { syncSnapshot, loadState, saveState, saveTracking, recordSet, begin, end, abandon, flush, emitEvent, phoneSupports, protoPing, uid, expireIfStale } from '../../js/hub'
 import { connectionOwner, readDevice } from '../../js/connections'
 import { getPreferences } from '../../js/preferences'
-import { readyChoices } from '../../js/plan-choices'
+import { readyChoices, todayISO } from '../../js/plan-choices'
 import { setIndex, next, progress, summary, skip, isSkipped, sideUp, restAdjustEvent, restSkipEvent } from '../../js/session-core'
+import { addHistory } from '../../js/history'
+import { GUIDE_CARDS, hasSeenGuide, markGuideSeen } from '../../js/guide'
+import { startDialDrag, moveDialDrag } from '../../js/dial-drag'
 
 const pad = n => (n < 10 ? '0' + n : '' + n)
 const fmtW = n => Math.round((Number(n) || 0) * 10) / 10
+const bigVol = (vol, unit) => {
+  const n = Math.round(Number(vol) || 0)
+  if (unit === 'kg' && n >= 1000) return String(Math.round(n / 100) / 10) + 't'
+  return String(n)
+}
 
 export default {
   data: {
@@ -159,6 +256,20 @@ export default {
     err: '',
     phase: 'train',
     trainingActions: false,
+    guideOpen: false,
+    guideCards: GUIDE_CARDS,
+    focusField: '',
+    weightStep10: 25,
+    weightStepLabel: '2.5',
+    catalog: [],
+    catalogPos: '',
+    setLabel: '',
+    restIsSwitch: false,
+    restBadge: '',
+    atFirstEx: true,
+    atLastEx: true,
+    endConfirm: false,
+    canResume: false,
     state: null,
     lastW: null,
     wid: null,
@@ -175,8 +286,11 @@ export default {
     rDone: false,
     skipConfirm: false,
     curName: '',
+    longName: false,
     dotList: [],
     prog: '',
+    progAccent: '',
+    progRest: '',
     elapsed: '0:00',
     dispW: 0,
     dispR: 0,
@@ -189,12 +303,16 @@ export default {
     sumSets: 0,
     sumVol: 0,
     sumMin: 0,
+    sumVolDisp: '0',
+    sumMinDisp: '0m',
     sumPrs: '',
     sumList: [],
     others: [],
     busy: false,
     saveState: 0,
+    syncStatus: '',
     syncMsg: '',
+    syncDetail: '',
     confirmQuit: false,
     lastRestEventAt: 0,
     phoneNotice: '',
@@ -204,6 +322,8 @@ export default {
   },
 
   async onInit() {
+    this._drag = null
+    this._dragSuppressClickUntil = 0
     this.vibrateAtRestEnd = (await getPreferences()).vibrate
     if (this.follow === '1') {
       this.phase = 'waiting'
@@ -212,12 +332,11 @@ export default {
       this._phone = device.mode === 'hub' ? device.connection : null
       this.ready = true
       await this.pollFollow(true)
-      if (this._phone) protoPing(this._phone).catch(() => {})
+      if (this._phone) protoPing(this._phone).catch(() => { })
       return
     }
-    // S10 会话过期（docs/watch-v2/s10）：隔夜/久置的本地会话在进入本页时自动离场——
-    // finish 事件补投给手机落库，wid 进 tombstone 不被旧快照复活。正在用的会话（页面
-    // 开着）不会触发，训练中轮询不查。
+    // 会话过期：隔夜/久置的本地会话在进入本页时自动离场——finish 事件补投给手机落库，
+    // wid 进 tombstone 不被旧快照复活。正在用的会话（页面开着）不会触发。
     await expireIfStale()
     let s = null
     let syncError = null
@@ -260,11 +379,12 @@ export default {
   onDestroy() { this.stopAll() },
   stopAll() {
     this._hidden = true
+    this._drag = null
     if (this.timer) { clearInterval(this.timer); this.timer = null }
     if (this.pollT) { clearTimeout(this.pollT); this.pollT = null }
   },
 
-  // ---------- 快照轮询（S3 契约：训练中 10s，失败指数退避至 60s） ----------
+  // ---------- 快照轮询（训练中 10s，失败指数退避至 60s） ----------
   pollLoop() {
     if (this.pollT) return
     this.pollT = setTimeout(async () => {
@@ -314,7 +434,7 @@ export default {
         this.phoneNotice = ''
         if (!this.busy) this.reconcile(r.state)
       }
-      flush(this._phone, null, true, liveWid).catch(() => {})
+      flush(this._phone, null, true, liveWid).catch(() => { })
     } catch (e) {
       if (this._hidden) return
       this.pollMs = Math.min(60000, this.pollMs * 2)
@@ -352,10 +472,9 @@ export default {
         if (p) { this.exI = p[0]; this.setI = p[1]; s.entryIndex = p[0] } else { this.enterSummary(w, false); return }
       }
     }
-    // v2.1 乐观休息对账（docs/watch-v2/s9，fork 参考）：手机端休息盖上来。采纳守卫——
+    // v2.1 乐观休息对账（fork 参考）：手机端休息盖上来。采纳守卫——
     // 本端没有未确认的休息事件（lastRestEventAt=0），或手机盖章（rest.at）不早于它；
-    // 盖章缺失（旧手机）按不采纳。只进/只延长，不从快照退出（快照无 rest 也可能是手机
-    // 屏幕没开，不是"休息结束了"——两种情况分不清，退出永远由本端用户决定）。
+    // 盖章缺失（旧手机）按不采纳。只进/只延长，不从快照退出。
     const pr = w.rest
     if (!this.busy && pr && pr.endsAt > Date.now()) {
       const fresh = !this.lastRestEventAt || (pr.at != null && pr.at >= this.lastRestEventAt)
@@ -367,13 +486,16 @@ export default {
           this.tickRest()
         }
       } else if (fresh && this.phase === 'train') {
-        // 手机端在休息而手表停在记组页：跟手机进休息页（Apple 版快照 rest 的本意）。
-        // 总时长用手机带的 total，没有就按当前动作的休息秒数画条。
+        // 手机端在休息而手表停在记组页：跟手机进休息页。总时长用手机带的 total，没有就按当前动作的休息秒数画条。
         const en = w.entries[this.exI]
         const rs = pr.total ? pr.total : (en && en.restSec != null ? en.restSec : s.restSec || 90)
         this.restTotal = rs
         this.restEndAt = pr.endsAt
         this.skipConfirm = false
+        this.endConfirm = false
+        this.restIsSwitch = false
+        this.restBadge = '下一组 · 第 ' + (this.setI + 1) + '/' + (en ? en.sets.length : 1) + ' 组'
+        this._drag = null
         this.phase = 'rest'
         this.tickRest()
       }
@@ -400,6 +522,8 @@ export default {
 
   adopt(s) {
     this.state = s
+    this._edited = false
+    this._editKey = ''
     const w = s.workout
     this.wid = w.id != null ? w.id : null
     this.lastW = w
@@ -414,9 +538,21 @@ export default {
       s.entryIndex = pos[0]
       this.phase = 'train'
       this.refresh()
+      this.maybeShowGuide()
     } else {
       this.enterSummary(w, false)   // 全部记完才接上：直接看总结
     }
+  },
+
+  // 当前组身份键：用于判断「手调数值」是否仍属于同一组（换组/完成/切换即失效）
+  editKey() {
+    const s = this.state
+    const w = s && s.workout
+    const en = w && w.entries[this.exI]
+    const row = en && en.sets[this.setI]
+    if (!row) return ''
+    const up = row.sides ? sideUp(row) : null
+    return (w.id || '') + ':' + this.exI + ':' + this.setI + ':' + (up || '') + ':' + (row.warmup ? 'w' : '')
   },
 
   // ---------- 刷新展示 ----------
@@ -455,25 +591,40 @@ export default {
         }
       }
     }
-    this.dispW = fmtW(pw)
-    this.dispR = Math.round(pr != null ? pr : 0)
-    // 圆点：● 完成 / ◉ 当前 / ◐ 单侧完成一半 / ○ 未做 / ✕ 被跳过（✕ 白色 = 正被点选找回）
+    const key = this.editKey()
+    if (this._edited && this._editKey === key) {
+      // 同一组上用户刚用过表冠/-+：保留手调数值，不被 10s 手机快照对账冲回计划值
+    } else {
+      this._edited = false
+      this._editKey = key
+      this.dispW = fmtW(pw)
+      this.dispR = Math.round(pr != null ? pr : 0)
+    }
+    // 圆点：done 实心绿点 / cur 白点绿环 / open 灰点 / 热身 琥珀点；
+    // 被跳过 ✕、单侧完成一半 ◐ 用字形兜底（✕ 白色 = 正被点选找回）
     this.dotList = en.sets.map((x, j) => {
       let ch = '○'
       let c = 'dOpen'
+      let kind = 'dot'
       const half = !x.done && x.sides && (x.sides.L.done === true || x.sides.R.done === true)
       if (x.done) { ch = '●'; c = 'dDone' }
-      else if (isSkipped(s, en.id, j)) { ch = '✕'; c = j === this.setI ? 'dSkipCur' : 'dSkip' }
-      else if (j === this.setI) { ch = '◉'; c = 'dCur' }
-      else if (half) { ch = '◐'; c = 'dHalf' }
-      return { ch: ch, c: c + (x.warmup ? ' dWarm' : '') }
+      else if (isSkipped(s, en.id, j)) { ch = '✕'; c = j === this.setI ? 'dSkipCur' : 'dSkip'; kind = 'txt' }
+      else if (j === this.setI) { ch = '◉'; c = 'dCur'; kind = 'ring' }
+      else if (half) { ch = '◐'; c = 'dHalf'; kind = 'txt' }
+      return { ch: ch, c: c + (x.warmup && !x.done ? ' dWarm' : ''), kind: kind }
     })
+    this.setLabel = '第 ' + (this.setI + 1) + '/' + en.sets.length + ' 组'
     const t = progress(s)
     this.prog = (this.exI + 1) + '/' + w.entries.length + ' 动作 · ' + t.done + '/' + t.total + ' 组'
-    this.elapsed = this.fmtClock(Date.now() - (w.start != null ? w.start : Date.now()))
+    this.progAccent = (this.exI + 1) + '/' + w.entries.length
+    this.progRest = ' 动作 · ' + t.done + '/' + t.total + '组'
+    this.longName = (en.name || '').length > 12
+    this.atFirstEx = this.exI <= 0
+    this.atLastEx = this.exI >= w.entries.length - 1
+    this.elapsed = this.fmtClock(this.elapsedMs(w))
     this.nextName = en.name
     if (en.mode === 'cardio') {
-      this.nextSetTxt = '有氧组，数值在手机端记'
+      this.nextSetTxt = '有氧组'
     } else {
       const r = this.modeSec ? (row.sec != null ? row.sec : row.r) : row.r
       this.nextSetTxt = (row.w != null && row.w > 0)
@@ -482,10 +633,25 @@ export default {
     }
   },
 
+  // 用时锚定在本机时钟上：同一场训练内只认本地单调基线，手机快照里 start 缺失/时钟偏差都不再让右上角时间乱跳
+  elapsedMs(w) {
+    const now = Date.now()
+    const id = w && w.id != null ? w.id : ''
+    if (!this._clk || this._clk.id !== id) {
+      let base = 0
+      if (w && w.start != null) {
+        const d = now - w.start
+        if (d > 0 && d < 12 * 3600 * 1000) base = d
+      }
+      this._clk = { id: id, base: base, at: now }
+    }
+    return this._clk.base + Math.max(0, now - this._clk.at)
+  },
+
   tick() {
     const s = this.state
     if (!s || !s.workout) return
-    this.elapsed = this.fmtClock(Date.now() - (s.workout.start != null ? s.workout.start : Date.now()))
+    this.elapsed = this.fmtClock(this.elapsedMs(s.workout))
     if (this.phase === 'rest') this.tickRest()
   },
   tickRest() {
@@ -496,6 +662,7 @@ export default {
     if (left <= 0) {
       if (this.vibrateAtRestEnd) buzz('long')
       this.skipConfirm = false
+      this.endConfirm = false
       this.phase = 'train'
       this.refresh()
     }
@@ -507,14 +674,165 @@ export default {
     return h > 0 ? (h + ':' + pad(m % 60) + ':' + pad(s % 60)) : (m + ':' + pad(s % 60))
   },
 
-  // ---------- 调节 ----------
+  // ---------- 焦点调参：点中央选焦点，再点一次重量切换增减幅度；数值区支持直接上下拖拽连续调数 ----------
+  toggleWeightStep() {
+    this.weightStep10 = this.weightStep10 === 25 ? 5 : 25
+    this.weightStepLabel = this.weightStep10 === 25 ? '2.5' : '0.5'
+    buzz('short')
+  },
+  tapWeight() {
+    if (this.busy || this.phase !== 'train' || this.trainingActions || this.guideOpen || this.curCardio) return
+    if (this._dragSuppressClickUntil && Date.now() < this._dragSuppressClickUntil) return
+    if (this.focusField !== 'weight') {
+      this.focusField = 'weight'
+      buzz('short')
+      return
+    }
+    this.toggleWeightStep()
+  },
+  tapReps() {
+    if (this.busy || this.phase !== 'train' || this.trainingActions || this.guideOpen || this.curCardio) return
+    if (this._dragSuppressClickUntil && Date.now() < this._dragSuppressClickUntil) return
+    this.focusField = 'reps'
+    buzz('short')
+  },
+  wMinus() {
+    if (this.busy || this.phase !== 'train') return
+    this.focusField = 'weight'
+    this.wStep(-this.weightStep10)
+  },
+  wPlus() {
+    if (this.busy || this.phase !== 'train') return
+    this.focusField = 'weight'
+    this.wStep(this.weightStep10)
+  },
+  rMinus() {
+    if (this.busy || this.phase !== 'train') return
+    this.focusField = 'reps'
+    this.rStep(this.modeSec ? -5 : -1)
+  },
+  rPlus() {
+    if (this.busy || this.phase !== 'train') return
+    this.focusField = 'reps'
+    this.rStep(this.modeSec ? 5 : 1)
+  },
   wStep(d10) {
+    if (this.busy) return
     this.dispW = fmtW(Math.max(0, this.dispW + d10 / 10))
+    this._edited = true
+    this._editKey = this.editKey()
     buzz('short')
   },
   rStep(d) {
+    if (this.busy) return
     const min = this.modeSec ? 5 : 1
     this.dispR = Math.max(min, Math.round(this.dispR + d))
+    this._edited = true
+    this._editKey = this.editKey()
+    buzz('short')
+  },
+
+  // ---------- 数值区原地上下拖拽调数（零节点重建、不卡顿） ----------
+  wTouchStart(e) {
+    if (this.busy || this.phase !== 'train' || this.trainingActions || this.guideOpen || this.curCardio) return
+    this._drag = startDialDrag('weight', e)
+  },
+  rTouchStart(e) {
+    if (this.busy || this.phase !== 'train' || this.trainingActions || this.guideOpen || this.curCardio) return
+    this._drag = startDialDrag('reps', e)
+  },
+  onDialTouchMove(e) {
+    if (!this._drag || this.busy || this.phase !== 'train' || this.trainingActions || this.guideOpen || this.curCardio) return
+    const res = moveDialDrag(this._drag, e)
+    this._drag = res.state
+    if (!this._drag) return
+    if (res.activated) this.focusField = this._drag.field
+    if (!res.steps) return
+    if (this._drag.field === 'weight') this.wStep(res.steps * this.weightStep10)
+    else this.rStep(res.steps * (this.modeSec ? 5 : 1))
+  },
+  onDialTouchEnd() {
+    if (this._drag && this._drag.moved) this._dragSuppressClickUntil = Date.now() + 260
+    this._drag = null
+  },
+
+  // ---------- 本场动作目录 ----------
+  buildCatalog() {
+    const s = this.state
+    const w = s && s.workout
+    if (!w) {
+      this.catalog = []
+      return
+    }
+    this.catalog = w.entries.map((en, i) => ({
+      idx: i + 1,
+      name: en.name,
+      done: en.sets.filter(x => x.done).length,
+      total: en.sets.length
+    }))
+    this.catalogPos = (this.exI + 1) + '/' + w.entries.length
+  },
+  openCatalog() {
+    if (this.busy || this.phase !== 'train') return
+    this._drag = null
+    this.buildCatalog()
+    this.trainingActions = true
+    this.guideOpen = false
+    this.endConfirm = false
+    this.skipConfirm = false
+    buzz('short')
+  },
+  showActions() { this.openCatalog() },
+  hideActions() {
+    this.trainingActions = false
+    this.skipConfirm = false
+    this.endConfirm = false
+  },
+  pickEntry(i) {
+    const s = this.state
+    const w = s && s.workout
+    if (!w || this.busy || this.phase !== 'train') return
+    if (i < 0 || i >= w.entries.length) return
+    const si = setIndex(s, i)
+    this.exI = i
+    this.setI = si != null ? si : 0
+    s.entryIndex = i
+    this.persistTracking(s)
+    this.trainingActions = false
+    this.skipConfirm = false
+    this.endConfirm = false
+    this.phase = 'train'
+    this._edited = false
+    this.refresh()
+    buzz('short')
+  },
+
+  // ---------- 操作说明 ----------
+  async maybeShowGuide() {
+    if (this.phase !== 'train' || this.guideOpen) return
+    let seen = true
+    try {
+      seen = await hasSeenGuide()
+    } catch (e) { }
+    if (!seen && this.phase === 'train') {
+      this._drag = null
+      this.guideOpen = true
+    }
+  },
+  async closeGuide() {
+    if (!this.guideOpen) return
+    this.guideOpen = false
+    buzz('short')
+    try {
+      await markGuideSeen()
+    } catch (e) { }
+  },
+  openGuide() {
+    this._drag = null
+    this.guideOpen = true
+    this.trainingActions = false
+    this.endConfirm = false
+    this.skipConfirm = false
     buzz('short')
   },
 
@@ -545,7 +863,7 @@ export default {
     this.busy = true
     return this.saveSet(this.collectVals(en))
   },
-  // 单侧组的一侧（S6：L/R 双按钮，用户可任选先练哪侧；完成的那侧按钮置灰打勾）
+  // 单侧组的一侧（L/R 双按钮，用户可任选先练哪侧；完成的那侧按钮置灰打勾）
   async sideTap(side) {
     const s = this.state
     const w = s && s.workout
@@ -567,14 +885,18 @@ export default {
       if (this.follow === '1') values.wid = this.wid
       this.state = await recordSet(this.exI, this.setI, values, this._phone)
       buzz('short')
+      setTimeout(() => { buzz('short') }, 120)
       this.advance()
     } catch (e) { this.actionError = e.message || '记组失败，请重试' }
     finally { this.busy = false }
   },
   advance() {
     const s = this.state
+    const prevEx = this.exI
+    this._edited = false
     this.skipConfirm = false
     this.trainingActions = false
+    this.endConfirm = false
     if (!s || !s.workout) { this.enterSummary(this.lastW, false); return }
     const n = next(s, this.exI, this.setI)
     if (n.entry >= s.workout.entries.length) { this.enterSummary(s.workout, false); return }
@@ -585,9 +907,12 @@ export default {
     this.persistTracking(s)
     const en = s.workout.entries[this.exI]
     const rs = en.restSec != null ? en.restSec : (s.workout.restSec == null ? (s.restSec || 90) : s.workout.restSec)
+    this._drag = null
     if (n.rest && rs > 0) {
       this.restTotal = rs
       this.restEndAt = Date.now() + rs * 1000
+      this.restIsSwitch = n.entry !== prevEx
+      this.restBadge = (this.restIsSwitch ? '切换动作' : '下一组') + ' · 第 ' + (this.setI + 1) + '/' + en.sets.length + ' 组'
       this.phase = 'rest'
       this.tickRest()
     } else {
@@ -596,7 +921,7 @@ export default {
     this.refresh()
   },
 
-  // ---------- 跳过（「跳过这组」两段点按确认；3s 内再点一次才生效） ----------
+  // ---------- 跳过（「跳过本组」两段点按确认；3s 内再点一次才生效） ----------
   skipTap() {
     if (this.phase !== 'train') return
     const s = this.state
@@ -678,26 +1003,25 @@ export default {
     this.phase = 'train'
     this.refresh()
   },
-  showActions() { this.trainingActions = true },
-  hideActions() { this.trainingActions = false; this.skipConfirm = false },
-  prevEx() { this.hideActions(); this.navEx(-1) },
-  nextEx() { this.hideActions(); this.navEx(1) },
+  prevEx() { if (this.atFirstEx) return; this.hideActions(); this.navEx(-1); buzz('short') },
+  nextEx() { if (this.atLastEx) return; this.hideActions(); this.navEx(1); buzz('short') },
   restAdd() {
+    this.endConfirm = false
     this.restEndAt += 30000
     this.restTotal += 30
     this.tickRest()
     this.emitRest(restAdjustEvent(this.wid, 30, Date.now(), uid()))
+    buzz('short')
   },
   restSkip() {
     this.skipConfirm = false
+    this.endConfirm = false
     this.phase = 'train'
     this.refresh()
     this.emitRest(restSkipEvent(this.wid, Date.now(), uid()))
+    buzz('short')
   },
-  // v2.1 休息事件发手机（docs/watch-v2/s9）：本地先动（乐观），事件入队尽力上报；离线
-  // 留队列补投。手机 hub 不支持协议 v2（协商见 hub.js phoneSupports）就不发——旧手机会
-  // 安全丢弃未知事件，不发只是省队列。lastRestEventAt 记下事件时间：快照里的手机休息
-  // 盖章（rest.at）不早于它才允许盖本地（乐观守卫，见 reconcile）。
+  // v2.1 休息事件发手机：本地先动（乐观），事件入队尽力上报；离线留队列补投。
   emitRest(ev) {
     if (!ev) return
     this.lastRestEventAt = ev.at
@@ -708,7 +1032,39 @@ export default {
   },
 
   // ---------- 结束 / 同步 ----------
-  endTap() { if (!this.busy) { this.hideActions(); this.enterSummary(this.state && this.state.workout, false) } },
+  requestEndTap() {
+    if (this.busy) return
+    if (!this.endConfirm) {
+      this.endConfirm = true
+      buzz('short')
+      const self = this
+      if (this._endTimer) clearTimeout(this._endTimer)
+      this._endTimer = setTimeout(() => { self.endConfirm = false }, 3000)
+      return
+    }
+    if (this._endTimer) clearTimeout(this._endTimer)
+    this.endConfirm = false
+    this.endTap()
+  },
+  endTap() {
+    if (!this.busy) {
+      this.hideActions()
+      this.enterSummary(this.state && this.state.workout, false)
+    }
+  },
+  resumeTrain() {
+    if (this.busy || !this.canResume || !this.state || !this.state.workout) return
+    this.confirmQuit = false
+    this.endConfirm = false
+    this.phase = 'train'
+    this.refresh()
+    buzz('short')
+  },
+  onBackPress() {
+    if (this.guideOpen) { this.closeGuide(); return true }
+    if (this.trainingActions) { this.hideActions(); return true }
+    return false
+  },
   // w：要总结的训练。手机端结束时本地 workout 已被快照清掉，用 reconcile 传进来的最后
   // 一眼训练（lastW）出总结；本端主动结束时它还在 state 里。
   enterSummary(w, endedOnPhone) {
@@ -720,32 +1076,44 @@ export default {
     this.sumSets = su.sets
     this.sumVol = Math.round(su.volume)
     this.sumMin = su.duration != null ? Math.max(1, Math.round(su.duration / 60)) : 0
+    this.sumVolDisp = bigVol(su.volume, this.unit)
+    this.sumMinDisp = this.sumMin + 'm'
     this.sumPrs = su.prs && su.prs.length ? su.prs.join('、') : ''
-    // 逐动作一行：排除热身组（与 core summary 的组数/体量口径一致）；有氧不带数值
+    // 逐动作一行（三列：动作名称 / 重量×次数 / 组数）；排除热身组（与 core summary 的组数/体量口径一致）；有氧不带数值
     this.sumList = w.entries
       .map(en => {
         const done = en.sets.filter(x => x.done && !x.warmup)
         if (!done.length) return null
-        if (en.mode === 'cardio') return en.name + '  ×' + done.length + '组'
+        const sets = done.length + '组'
+        if (en.mode === 'cardio') return { name: en.name, load: '有氧', sets: sets }
         const top = done.reduce((a, b) => ((b.w != null ? b.w : 0) > (a.w != null ? a.w : 0) ? b : a), done[0])
-        const load = (top.w != null && top.w > 0) ? fmtW(top.w) + '×' : ''
-        const unitTxt = en.mode === 'time' ? '秒' : '次'
         const num = top.r != null ? top.r : (top.sec != null ? top.sec : 0)
-        return en.name + '  ' + load + num + unitTxt + ' ×' + done.length + '组'
+        if (en.mode === 'time') return { name: en.name, load: num + '秒', sets: sets }
+        const load = (top.w != null && top.w > 0) ? fmtW(top.w) + '×' : '自重×'
+        return { name: en.name, load: load + num + '次', sets: sets }
       })
       .filter(x => x != null)
     this.phase = 'summary'
     this.endedOnPhone = endedOnPhone === true
+    this.trainingActions = false
+    this.guideOpen = false
+    this.endConfirm = false
+    this._drag = null
     this.saveState = 0
+    this.canResume = !this.endedOnPhone && !!(s && s.workout)
     this.syncMsg = ''
+    this.syncDetail = ''
+    this.syncStatus = '尚未保存 · 保存后写入历史记录'
     this.confirmQuit = false
+    this._crownY = null
+    this._crownAcc = 0
     if (this.follow !== '1') saveState(s)
   },
   async saveTap() {
     if (this.busy) return
     this.busy = true
+    let ok = false
     try {
-      let ok
       if (this.follow === '1') {
         if (!this.endedOnPhone) await end(this.wid, this._phone)
         await flush(this._phone, null, true, this.wid)
@@ -755,15 +1123,44 @@ export default {
         ok = await flush()
       }
       this.saveState = ok ? 1 : 2
+      this.canResume = false
       this.syncMsg = ok ? '' : '手机连不上'
-      if (ok) buzz('long')
+      if (ok) {
+        this.syncStatus = '✓ 已同步 · 历史记录已保存'
+        this.syncDetail = '已写入 openGym 历史，手表历史可查看'
+        buzz('long')
+      } else {
+        this.syncStatus = '已存手表历史 · 等待同步'
+        this.syncDetail = '未送达：' + this.syncMsg + '（稍后自动补投）'
+      }
     } catch (e) {
       this.saveState = 2
-      this.syncMsg = e.message
+      this.canResume = false
+      this.syncMsg = e.message || '同步失败'
+      this.syncStatus = '已存手表历史 · 等待同步'
+      this.syncDetail = '未送达：' + this.syncMsg + '（稍后自动补投）'
     }
+    try { await this.recordHistory(ok) } catch (e2) { }
     this.busy = false
   },
-  // 本端放弃跟踪（「停止跟记」）：已经记出去的组手机照收，手机端训练继续，
+  // 本地历史记录：按训练 ID upsert，同步状态随本次保存结果落盘
+  async recordHistory(ok) {
+    const w = this.lastW || (this.state && this.state.workout)
+    if (!w) return
+    const at = w.start != null ? w.start : Date.now()
+    await addHistory({
+      id: this.wid || w.id || ('h' + at),
+      name: w.name || '手机训练',
+      date: todayISO(new Date(at)),
+      at: at,
+      sets: this.sumSets,
+      vol: this.sumVol,
+      unit: this.unit,
+      synced: ok === true,
+      source: this.follow === '1' ? '手机同步' : '手机训练'
+    })
+  },
+  // 本端放弃跟踪（「手表退出」）：已经记出去的组手机照收，手机端训练继续，
   // 由用户回手机上结束；本端只清场并记住 wid（旧快照不许把它复活），不发 finish 事件。
   async quitTap() {
     if (this.busy) return
@@ -784,6 +1181,11 @@ export default {
     buzz('short')
     this.adopt(await begin(o))
   },
+  goHistory() {
+    if (this.busy) return
+    buzz('short')
+    router.push({ uri: '/pages/pending' })
+  },
   goHome() {
     if (this.busy) return
     if (this.follow === '1') { router.back(); return }
@@ -793,114 +1195,268 @@ export default {
 </script>
 
 <style>
-/* 曜黑极简 OLED Mono 换肤（2026-11）：纯黑底 + 单一酸性绿强调 + 大数字，层级靠灰度。
- * token：底 #000000 · 容器 #101013 · 次级钮/轨道 #19191E · 强调 #C9F73A · 强调上墨色 #0A0A0A
- *        主文字 #F5F5F7 · 次级 #9A9AA2 · 弱化 #62626A · 成功 #35D07F；琥珀/紫/红为语义色不动。
- * 沿用 v1 会话页样式（Vela 引擎已在模拟器踩实：div 默认 row，纵向必须显式 column） */
+/* 对齐 redmi-watch5-ux-compare-v4.html After 规格 · 432×514 单屏 */
 .pg {
   position: absolute; width: 432px; height: 514px;
-  background-color: #000000; padding: 26px 22px;
+  padding: 22px 22px 24px 22px; background-color: #000000;
   flex-direction: column;
 }
 .col { flex-direction: column; }
-.train-scroll { height: 462px; flex-direction: column; }
-.loading { font-size: 24px; color: #9A9AA2; margin-top: 200px; }
-.wait-card { padding-top: 39px; }
-.wait-status { color: #B7F35C; font-size: 25px; margin: 22px 0; }
-.err { font-size: 24px; color: #f85149; margin-top: 150px; margin-bottom: 30px; }
+.loading { width: 388px; margin-top: 180px; text-align: center; font-size: 22px; color: #9A9AA2; }
+.err-box { width: 388px; margin-top: 120px; align-items: center; }
+.err { font-size: 22px; color: #FFCA81; text-align: center; margin-bottom: 24px; lines: 3; }
 
-.top { flex-direction: row; justify-content: space-between; align-items: center; }
-.more { width: 76px; height: 46px; line-height: 46px; text-align: center; font-size: 21px; color: #F5F5F7; background-color: #19191E; border-radius: 14px; }
-.phone-notice { font-size: 19px; color: #B7F35C; lines: 1; text-overflow: ellipsis; }
-.actions { padding-top: 32px; }
-.actions-row { margin-top: 22px; }
-.action-wide { margin-top: 10px; height: 58px; line-height: 58px; text-align: center; font-size: 24px; color: #F5F5F7; background-color: #19191E; border-radius: 16px; }
-.action-end { color: #FFCA81; }
-.prog { font-size: 19px; color: #9A9AA2; }
-.clock { font-size: 19px; color: #9A9AA2; }
+.wait-card { width: 388px; margin-top: 70px; align-items: center; }
+.wait-status { width: 388px; height: 40px; line-height: 40px; text-align: center; font-size: 22px; color: #9A9AA2; margin-top: 10px; margin-bottom: 36px; }
+.wait-back { margin-top: 10px; }
+
+/* ---------- 训练主屏：四区块纵向均衡撑满 468px 内容区 ---------- */
+.train { position: relative; width: 388px; height: 468px; flex-direction: column; justify-content: space-between; }
+
+.topwrap { width: 388px; flex-direction: column; }
+.top { width: 388px; height: 44px; flex-direction: row; align-items: center; justify-content: space-between; }
+.prog-pill {
+  height: 42px; padding: 0 13px; border-radius: 14px; background-color: #141418;
+  flex-direction: row; align-items: center;
+}
+.prog-accent { color: #C9F73A; font-size: 19px; font-weight: bold; height: 42px; line-height: 42px; }
+.prog-rest { color: #D4D4DC; font-size: 19px; font-weight: bold; height: 42px; line-height: 42px; }
+.clock { font-size: 19px; color: #9A9AA2; margin-left: 6px; margin-right: 6px; }
+.more {
+  width: 44px; height: 44px; flex-direction: row; justify-content: center; align-items: center;
+  border-radius: 22px; background-color: #19191E;
+}
+.mdot { width: 5px; height: 5px; flex-direction: column; border-radius: 3px; background-color: #F5F5F7; margin-left: 2px; margin-right: 2px; }
+.phone-notice { width: 388px; height: 22px; line-height: 22px; font-size: 17px; color: #FFCA81; lines: 1; text-overflow: ellipsis; }
+
+.hdr { width: 388px; flex-direction: column; }
 .exname {
-  font-size: 30px; color: #F5F5F7; font-weight: bold;
-  margin-top: 4px; lines: 2; text-overflow: ellipsis;
+  width: 388px; height: 38px; line-height: 36px;
+  font-size: 29px; font-weight: bold; color: #F5F5F7; lines: 1; text-overflow: ellipsis;
 }
-.inrow {
-  flex-direction: row; justify-content: space-between; align-items: center;
-  margin-top: 4px; margin-bottom: 3px;
-}
-.dotsrow { flex-direction: row; }
-.dot { font-size: 28px; color: #62626A; margin-right: 10px; }
-.dDone { color: #C9F73A; }
-.dCur { color: #ffffff; }
-.dHalf { color: #C9F73A; }
-.dOpen { color: #62626A; }
-.dSkip { color: #4A4A52; }
-.dSkipCur { color: #ffffff; }
-.dWarm { color: #d29922; font-size: 20px; }
-.tags { flex-direction: row; justify-content: flex-end; }
+.exname-long { height: 74px; lines: 2; }
+.meta { width: 388px; height: 28px; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 6px; }
+.dots-scroll { flex: 1; height: 28px; flex-direction: row; }
+.dotsrow { height: 28px; flex-direction: row; align-items: center; }
+.dot-box { width: 18px; height: 24px; margin-right: 7px; flex-direction: row; align-items: center; justify-content: center; }
+.dot { width: 16px; height: 16px; border-radius: 8px; background-color: #383840; flex-direction: column; }
+.dot-ring { width: 22px; height: 22px; border-radius: 11px; background-color: #44521A; flex-direction: row; align-items: center; justify-content: center; }
+.dot-cur { background-color: #FFFFFF; }
+.dDone { background-color: #C9F73A; }
+.dOpen { background-color: #383840; }
+.dWarm { background-color: #6B4A16; }
+.dot-txt { width: 18px; height: 24px; line-height: 24px; text-align: center; font-size: 17px; font-weight: bold; }
+.dHalf { color: #D6D6DC; font-weight: normal; }
+.dSkip { color: #62626A; }
+.dSkipCur { color: #FFFFFF; }
 .tag {
-  height: 32px; line-height: 32px; padding: 0 12px;
-  font-size: 18px; color: #d29922; background-color: #101013;
-  border-radius: 10px; margin-left: 8px;
+  height: 26px; line-height: 26px; padding: 0 8px; margin-left: 4px;
+  border-radius: 8px; background-color: #2A1E08; color: #FFB454; font-size: 16px; font-weight: bold;
 }
-.tgroup { color: #a371f7; }
+.tgroup { background-color: #1F2910; color: #C9F73A; }
+.setlab { font-size: 19px; font-weight: bold; color: #9A9AA2; margin-left: 6px; }
 
-.lab { font-size: 21px; color: #B4B4BC; margin: 2px 0; }
-.steprow {
+.dials { width: 388px; flex-direction: column; }
+.dial {
+  position: relative; width: 388px; height: 92px; padding: 8px 9px; margin-bottom: 12px;
+  border-radius: 22px; background-color: #101013; border: 2px solid #1E1E26;
   flex-direction: row; align-items: center; justify-content: space-between;
-  background-color: #101013; border-radius: 16px; padding: 4px 8px;
 }
-.step {
-  width: 74px; height: 60px; line-height: 60px; text-align: center;
-  background-color: #19191E; color: #F5F5F7; border-radius: 12px; font-size: 22px;
+.dial-focus { background-color: #141E09; border: 2px solid #C9F73A; }
+.dial-btn {
+  width: 94px; height: 72px; line-height: 72px; text-align: center;
+  border-radius: 16px; background-color: #1B1B22; color: #F5F5F7;
+  font-size: 25px; font-weight: bold;
 }
-.wide { width: 100px; }
-.bigv { font-size: 48px; color: #ffffff; font-weight: bold; }
-.weight-step { width: 64px; }
-.weight-value {
-  width: 108px; font-size: 36px; color: #ffffff; font-weight: bold; text-align: center;
+.dial-btn-focus { background-color: #233011; color: #E8FCA8; }
+.dial-val { flex: 1; height: 72px; flex-direction: column; align-items: center; justify-content: center; padding: 0 4px; }
+.dial-line { height: 48px; flex-direction: row; align-items: center; justify-content: center; }
+.dial-num { height: 48px; line-height: 46px; font-size: 42px; font-weight: bold; color: #FFFFFF; text-align: center; }
+.dial-unit { height: 28px; line-height: 28px; font-size: 21px; font-weight: bold; color: #9A9AA2; margin-left: 5px; }
+.unit-focus { color: #C9F73A; }
+.dial-sub { height: 20px; line-height: 20px; margin-top: 4px; font-size: 16px; color: #9A9AA2; text-align: center; }
+.sub-focus { color: #C9F73A; font-weight: bold; }
+.dial-tick {
+  position: absolute; right: 0px; top: 24px; width: 4px; height: 40px;
+  flex-direction: column; border-radius: 2px; background-color: #C9F73A;
 }
-.cardiohint { font-size: 22px; color: #9A9AA2; text-align: center; margin: 20px 0 20px 0; }
+
+.cardio-box {
+  width: 388px; height: 196px; border-radius: 22px; background-color: #101013;
+  flex-direction: column; align-items: center; justify-content: center;
+}
+.cardio-title { font-size: 28px; font-weight: bold; color: #F5F5F7; }
+.cardio-sub { font-size: 20px; color: #9A9AA2; margin-top: 8px; }
 
 .btn-main {
-  height: 72px; line-height: 72px; text-align: center;
-  background-color: #C9F73A; color: #0A0A0A; border-radius: 20px;
-  font-size: 28px; font-weight: bold; margin-top: 5px; margin-bottom: 4px;
+  width: 388px; height: 76px; line-height: 76px; text-align: center;
+  border-radius: 22px; background-color: #C9F73A; color: #0A0A0A;
+  font-size: 30px; font-weight: bold;
 }
-.row2 { flex-direction: row; justify-content: space-between; }
-.btn-sec {
-  width: 186px; height: 52px; line-height: 52px; text-align: center;
-  background-color: #19191E; color: #F5F5F7; border-radius: 16px; font-size: 22px;
+.side-row { width: 388px; height: 76px; flex-direction: row; align-items: flex-end; justify-content: space-between; }
+.btn-side {
+  width: 186px; height: 72px; line-height: 72px; text-align: center;
+  border-radius: 20px; font-size: 25px; font-weight: bold;
 }
-.dim { color: #62626A; }
-.danger { color: #f85149; }
-/* 停止按钮两行文案（186px 宽放不下 13 字一行）：纵向居中排两行 */
-.qstop {
-  flex-direction: column; justify-content: center; align-items: center;
-  font-size: 18px; line-height: 24px; text-align: center;
+.btn-side-main { background-color: #C9F73A; color: #0A0A0A; }
+.btn-side-done { background-color: #1F2910; color: #C9F73A; }
+.train-err {
+  position: absolute; left: 0px; right: 0px; bottom: 86px;
+  font-size: 18px; color: #FFCA81; text-align: center; lines: 1;
 }
+
+/* ---------- 子页（本场动作 / 操作说明） ---------- */
+.subpage { width: 388px; height: 468px; flex-direction: column; }
+.subhead { width: 388px; height: 52px; flex-direction: row; align-items: center; margin-bottom: 10px; }
+.back-circle {
+  width: 48px; height: 48px; line-height: 46px; text-align: center;
+  border-radius: 24px; background-color: #19191E; color: #F5F5F7;
+  font-size: 34px; font-weight: bold;
+}
+.subtitle { flex: 1; margin-left: 12px; font-size: 28px; font-weight: bold; color: #F5F5F7; lines: 1; text-overflow: ellipsis; }
+.step-tag { font-size: 18px; font-weight: bold; color: #9A9AA2; }
+
+.catalog-list { width: 388px; height: 406px; flex-direction: column; }
+.ex-row {
+  width: 388px; padding: 14px 16px; margin-bottom: 10px;
+  border-radius: 18px; background-color: #101013;
+  flex-direction: row; align-items: center; justify-content: space-between;
+}
+.ex-cur { background-color: #1A240C; border: 2px solid #C9F73A; }
+.ex-done { background-color: #0E0E11; }
+.ex-name { flex: 1; font-size: 23px; font-weight: bold; color: #F5F5F7; lines: 1; text-overflow: ellipsis; margin-right: 10px; }
+.ex-prog { font-size: 20px; font-weight: bold; color: #9A9AA2; }
+.prog-cur { color: #C9F73A; }
+.prog-done { color: #35D07F; }
+
+.dir-btns { width: 388px; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 2px; }
+.dir-btn {
+  width: 188px; height: 56px; line-height: 56px; text-align: center;
+  border-radius: 16px; background-color: #19191E; font-size: 21px; font-weight: bold;
+}
+.dir-skip { color: #FFCA81; }
+.dir-end { color: #F85149; }
 .skip-confirm { background-color: #362716; color: #FFCA81; }
-.link-end { height: 48px; line-height: 48px; font-size: 21px; color: #B4B4BC; text-align: center; margin-top: 3px; }
+.end-confirm { background-color: #362716; color: #FFCA81; }
 
-.rest-lab { font-size: 22px; color: #9A9AA2; margin-top: 20px; text-align: center; }
-.rest-t { font-size: 96px; color: #C9F73A; font-weight: bold; text-align: center; margin-top: 8px; }
-.bar {
-  height: 14px; background-color: #19191E; border-radius: 7px;
-  margin: 14px 10px 20px 10px;
+.row2 { width: 388px; flex-direction: row; align-items: center; justify-content: space-between; }
+.btn-sec {
+  width: 186px; height: 54px; line-height: 54px; text-align: center;
+  border-radius: 16px; background-color: #19191E; color: #F5F5F7;
+  font-size: 22px; font-weight: bold;
 }
-.bar-in { height: 14px; background-color: #C9F73A; border-radius: 7px; }
-.next { font-size: 19px; color: #9A9AA2; text-align: center; }
-.next-v { font-size: 28px; color: #F5F5F7; font-weight: bold; text-align: center; margin-top: 4px; lines: 2; text-overflow: ellipsis; }
-.next-s { font-size: 24px; color: #C9F73A; text-align: center; margin-top: 2px; margin-bottom: 18px; }
+.danger { color: #F85149; }
+.hist { color: #FFCA81; }
 
-.sum-title { font-size: 34px; color: #F5F5F7; font-weight: bold; margin-top: 10px; }
-.sum-big { font-size: 32px; color: #C9F73A; font-weight: bold; margin-top: 8px; }
-.sum-min { font-size: 20px; color: #9A9AA2; margin-top: 4px; }
-.sum-pr { font-size: 20px; color: #35D07F; margin-top: 6px; }
-.sum-list { height: 112px; margin-top: 10px; flex-direction: column; }
-.sum-line { font-size: 20px; color: #F5F5F7; margin-bottom: 6px; }
-.ok { font-size: 22px; color: #35D07F; text-align: center; margin-top: 8px; }
-.warn { font-size: 18px; color: #d29922; margin-top: 6px; }
+.guide-scroll { width: 388px; height: 406px; flex-direction: column; }
+.guide-card {
+  width: 388px; padding: 14px 16px; margin-bottom: 10px; border: 1px solid #1E1E26;
+  border-radius: 18px; background-color: #101013; flex-direction: column;
+}
+.guide-title { font-size: 22px; font-weight: bold; color: #C9F73A; }
+.guide-body { font-size: 19px; color: #D8D8DF; line-height: 26px; margin-top: 4px; lines: 3; }
+.guide-ok {
+  width: 388px; height: 60px; line-height: 60px; margin-top: 6px; margin-bottom: 10px; text-align: center;
+  border-radius: 18px; background-color: #C9F73A; color: #0A0A0A; font-size: 23px; font-weight: bold;
+}
 
-.others-hint { font-size: 20px; color: #9A9AA2; margin-top: 4px; margin-bottom: 10px; }
-.others-list { height: 280px; flex-direction: column; }
+/* ---------- 休息界面 ---------- */
+/* 休息页：432×514 屏为大圆角屏（参考样机 R≈82px），四角组件不再贴 22px 边，
+ * 外层统一加 10/12px 内边距，让四角元素落在圆角弧线内（x∈[34,398] y∈[32,480]）；
+ * 宽度 388 为含 padding 的固定宽，内部子块同步收窄 24px 对齐。 */
+.rest { width: 388px; height: 468px; flex-direction: column; justify-content: space-between; padding: 10px 12px; }
+.rest-top { width: 364px; height: 44px; flex-direction: row; align-items: center; justify-content: space-between; }
+.rest-lab { font-size: 22px; color: #B4B4BC; font-weight: bold; }
+.end-pill {
+  height: 42px; line-height: 40px; padding: 0 14px; border-radius: 14px;
+  background-color: #1D1A16; color: #FFCA81; border: 1px solid #806238;
+  font-size: 19px; font-weight: bold;
+}
+.end-pill-confirm { background-color: #3B2814; color: #FFD9A3; border: 1px solid #FFCA81; }
+.rest-mid { width: 364px; flex-direction: column; }
+.rest-t {
+  width: 364px; height: 92px; line-height: 92px;
+  text-align: center; font-size: 82px; font-weight: bold; color: #C9F73A;
+}
+.bar { width: 352px; height: 14px; flex-direction: row; margin: 8px 6px 0 6px; border-radius: 7px; background-color: #19191E; }
+.bar-in { height: 14px; flex-direction: row; border-radius: 7px; background-color: #C9F73A; }
+
+.next-card {
+  width: 364px; padding: 14px 18px; border-radius: 22px;
+  flex-direction: column; border: 2px solid #C9F73A; background-color: #151F0A;
+}
+.next-card-switch { border: 2px solid #FFCA81; background-color: #231A0C; }
+.next-head { width: 324px; height: 32px; flex-direction: row; align-items: center; justify-content: space-between; }
+.next-badge {
+  height: 30px; line-height: 30px; padding: 0 11px; border-radius: 15px;
+  font-size: 17px; font-weight: bold; lines: 1;
+}
+.badge-same { background-color: #C9F73A; color: #0A0A0A; }
+.badge-switch { background-color: #FFCA81; color: #0A0A0A; }
+.next-target { height: 30px; line-height: 30px; font-size: 22px; font-weight: bold; color: #C9F73A; margin-left: 8px; lines: 1; text-align: right; }
+.target-switch { color: #FFCA81; }
+.next-name {
+  width: 324px; line-height: 33px; margin-top: 8px;
+  font-size: 27px; font-weight: bold; color: #FFFFFF; lines: 2; text-overflow: ellipsis;
+}
+.rest-actions { width: 364px; height: 64px; flex-direction: row; align-items: center; justify-content: space-between; }
+.rest-add {
+  width: 172px; height: 64px; line-height: 64px; text-align: center;
+  border-radius: 18px; background-color: #19191E; color: #F5F5F7; font-size: 23px; font-weight: bold;
+}
+.rest-skip {
+  width: 172px; height: 64px; line-height: 62px; text-align: center;
+  border-radius: 18px; background-color: #1F2910; color: #C9F73A; border: 2px solid #C9F73A;
+  font-size: 23px; font-weight: bold;
+}
+
+/* ---------- 总结界面（整页滚动） ---------- */
+.sum-scroll { width: 388px; height: 468px; flex-direction: column; }
+.sumwrap { width: 388px; padding-bottom: 24px; flex-direction: column; }
+.sum-title { font-size: 30px; font-weight: bold; color: #F5F5F7; height: 44px; line-height: 44px; margin-top: 2px; }
+.hero { width: 388px; height: 86px; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 10px; margin-bottom: 8px; }
+.stat {
+  width: 122px; height: 86px; padding: 10px 6px; border-radius: 16px; background-color: #101013;
+  flex-direction: column; align-items: center; justify-content: center;
+}
+.stat-v { height: 34px; line-height: 34px; font-size: 28px; font-weight: bold; color: #C9F73A; }
+.stat-l { font-size: 17px; color: #9A9AA2; margin-top: 2px; }
+.pr-pill {
+  width: 388px; padding: 6px 12px; margin-bottom: 10px; border-radius: 12px; background-color: #11271B;
+  flex-direction: column; align-items: center;
+}
+.pr-txt { font-size: 18px; font-weight: bold; color: #35D07F; lines: 1; text-overflow: ellipsis; }
+
+.banner { width: 388px; padding: 10px 14px; margin-bottom: 10px; border-radius: 16px; flex-direction: column; }
+.banner-ok { background-color: #11271B; border: 1px solid #35D07F; }
+.banner-warn { background-color: #2A1E0F; border: 1px solid #FFCA81; }
+.banner-title { font-size: 21px; font-weight: bold; lines: 1; text-overflow: ellipsis; }
+.banner-title-ok { color: #35D07F; }
+.banner-title-warn { color: #FFCA81; }
+.banner-sub { font-size: 17px; color: #D4D4DC; margin-top: 2px; lines: 1; text-overflow: ellipsis; }
+
+.sum-btn { height: 72px; line-height: 72px; font-size: 28px; margin-top: 2px; margin-bottom: 10px; }
+.sum-btn-ok { height: 68px; line-height: 68px; font-size: 26px; margin-top: 2px; margin-bottom: 10px; }
+.sum-btn-warn { height: 68px; line-height: 68px; font-size: 26px; margin-top: 2px; margin-bottom: 10px; }
+.sum-row { height: 56px; margin-top: 2px; margin-bottom: 6px; }
+.btn-sec2 {
+  width: 188px; height: 56px; line-height: 56px; text-align: center;
+  border-radius: 16px; background-color: #19191E; color: #F5F5F7; font-size: 21px; font-weight: bold;
+}
+
+.detail-title { font-size: 19px; font-weight: bold; color: #9A9AA2; margin-top: 16px; margin-bottom: 8px; height: 26px; line-height: 26px; }
+.detail-card {
+  width: 388px; padding: 11px 14px; margin-bottom: 8px;
+  border-radius: 15px; background-color: #101013; flex-direction: row; align-items: center; justify-content: space-between;
+}
+.d-name { flex: 1; font-size: 21px; font-weight: bold; color: #F5F5F7; lines: 1; text-overflow: ellipsis; margin-right: 8px; }
+.d-load { width: 150px; text-align: right; font-size: 19px; font-weight: bold; color: #C9F73A; lines: 1; }
+.d-sets { width: 58px; text-align: right; font-size: 19px; font-weight: bold; color: #C9F73A; lines: 1; }
+.d-empty { font-size: 19px; color: #9A9AA2; }
+
+/* ---------- 今日无安排：挑选其他动作单 ---------- */
+.others { width: 388px; height: 468px; flex-direction: column; }
+.others-hint { font-size: 22px; color: #9A9AA2; margin-top: 8px; margin-bottom: 14px; }
+.others-list { width: 388px; height: 280px; flex-direction: column; }
 .others-row { width: 388px; margin-bottom: 10px; }
 </style>

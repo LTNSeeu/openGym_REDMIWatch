@@ -59,8 +59,11 @@ async function tap(x, y, hold, tag) {
   if (tag) await shot(tag)
 }
 
+const manifest = JSON.parse(fs.readFileSync(path.join(APP_ROOT, 'src', 'manifest.json'), 'utf8'))
+const PKG = manifest.package
+
 // 新实例首启（健康；此时假 hub 未起 = 离线现场）
-await emulatorInstance.startApp('ch.duartesantos.opengym')
+await emulatorInstance.startApp(PKG)
 await sleep(5000)
 await shot('00-home')
 await tap(216, 332, 220)          // 开始训练 → session2（离线路径：本地状态齐全 → 总结页）

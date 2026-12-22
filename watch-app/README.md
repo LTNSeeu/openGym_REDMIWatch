@@ -17,7 +17,7 @@
 手机端（安卓 openGym App）的 hub 集成见 [phone/README.md](../phone/README.md)；
 协议文档见仓库根 [`docs/`](../docs/)。
 
-公开手表版本为 1.0.10，修复 V4 首页的动作单列表滑动。本地 1.0.12 修复连接成功后返回首页仍显示正在连接的问题，并包含 1.0.11 的手机连接改动。配套安卓 App 使用 1.0.8。[公开 RPK](https://raw.githubusercontent.com/nine-orders/openGym_REDMIWatch/e76842b28d59491e3a7860058882f690ddcf50fa/astrobox/openGym-RedmiWatch5-LTNS-1.0.10.rpk) · [安装包记录](../docs/release-archive.md) · [手机同步修复记录](../docs/phone-sync-fix-20261126.md)
+当前手表版本为 **1.1.0**（内部版本号 14，包名 `io.github.ltnseeu.opengym`），包含 v4 视觉与交互升级及 1.0.11–1.0.12 的手机连接修复。配套安卓 App 已对齐至 `io.github.ltnseeu.opengym`（显示版本 1.4.3，内部版本号 31，同正式签名）。改包名后按新应用安装，旧版数据不会自动迁移。[正式签名 RPK](../downloads/openGym-RedmiWatch5-LTNS-1.1.0.rpk) · [历史 1.0.10 公开 RPK](https://raw.githubusercontent.com/LTNSeeu/openGym_REDMIWatch/e76842b28d59491e3a7860058882f690ddcf50fa/astrobox/openGym-RedmiWatch5-LTNS-1.0.10.rpk) · [安装包记录](../docs/release-archive.md) · [手机同步修复记录](../docs/phone-sync-fix-20261126.md)
 
 ## 一、前置条件（一次性）
 
@@ -96,7 +96,7 @@
 ```
 watch-app\
 ├── src\                      # 快应用源码
-│   ├── manifest.json         # 包名 ch.duartesantos.opengym、权限、路由（含 system.interconnect）
+│   ├── manifest.json         # 包名 io.github.ltnseeu.opengym、权限、路由（含 system.interconnect）
 │   ├── js\
 │   │   ├── api.js            # 传输层：hubCall（/watch/*，interconnect 通道优先、HTTP 回退）+ v1 直连 /api/*（封存）
 │   │   ├── ic.js             # @system.interconnect 通道封装（请求/应答、超时、状态缓存）
@@ -169,7 +169,7 @@ node scripts\emu-drive.mjs install       # 重装 rpk + 启动 + 连拍
 
 ## 七、打包
 
-**手表 rpk**（产物 `dist\ch.duartesantos.opengym.debug.<版本>.rpk`，安卓 debug 证书签名；
+**手表 rpk**（产物 `dist\io.github.ltnseeu.opengym.debug.<版本>.rpk`，安卓 debug 证书签名；
 包名与签名和手机 App 一致是 interconnect 免输入配对的前提）：
 
 ```

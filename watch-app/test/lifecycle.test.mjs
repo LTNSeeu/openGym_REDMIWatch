@@ -115,7 +115,7 @@ test('session onInit：续训恢复到首个未完成组（先扫本动作剩余
   await p.onInit()
   assert.equal(p.exI, 0)
   assert.equal(p.setI, 2) // 前两组已完成，恢复到第三组
-  assert.equal(p.dots, '● ● ◐')
+  assert.equal(p.dots, '● ● ◉')
 })
 
 test('session onInit：无计划给出可读错误而不是白屏', async () => {
@@ -164,7 +164,7 @@ test('session 结束与保存：总结页数据正确，断网保存进待发队
   assert.equal(p.phase, 'summary')
   assert.equal(p.sumSets, 1)
   assert.equal(p.sumVol, 20 * 10)
-  assert.deepEqual(p.sumList, ['0001  20×10次 ×1组'])
+  assert.deepEqual(p.sumList, [{ name: '0001', load: '20×10次', sets: '1组' }])
 
   await p.saveTap()
   assert.equal(p.saveState, 2)
@@ -226,7 +226,7 @@ test('首页区分电脑离线和未配对，保留真实待同步场数', async
   await sSet('host', '192.168.1.10:8080')
   await sSet('token', 'tok')
   await p.onShow()
-  assert.equal(p.deviceLabel, '电脑离线 · 已保存连接')
+  assert.equal(p.deviceLabel, '电脑 · 离线')
   assert.equal(p.pendingLabel, '已全部同步')
   await setJSON('pending', [{ id: 'p1', entries: [] }])
   await p.onShow()
@@ -299,7 +299,7 @@ test('index onShow：断网时刷新失败静默，沿用本地缓存', async ()
   await p.onShow()
   await p._refresh                                // __velaFetch 未注入 = 断网
   assert.deepEqual(await getJSON('plan', null), before)
-  assert.match(p.deviceLabel, /电脑离线/)
+  assert.match(p.deviceLabel, /电脑 · 离线/)
 })
 
 // ---------- pick 页 ----------
@@ -621,7 +621,7 @@ test('index onShow：pairMode 显式 direct 时忽略 hub 凭证，按直连显�
   await seedPlan()
   const p = mount(comps.index)
   await p.onShow()
-  assert.match(p.deviceLabel, /电脑离线/)
+  assert.match(p.deviceLabel, /电脑 · 离线/)
   assert.equal(p.phoneLabel, '切换至手机连接')
   await p.phoneTap()
   assert.deepEqual(globalThis.__routes, [{ way: 'push', uri: '/pages/pair', params: { focus: 'hub' } }])
@@ -792,8 +792,8 @@ test('首页系统通道收到有效快照后才显示手机已连接', async ()
     : { id: m.id, status: 200, body: { ok: true, acked: ((m.body && m.body.events) || []).map(e => e.id) } }
   const p = mount(comps.index)
   await p.onShow()
-  assert.equal(p.deviceLabel, '手机已连接')
-  assert.equal(p.phoneLabel, '等待手机开始训练')
+  assert.equal(p.deviceLabel, '手机 · 已连接')
+  assert.equal(p.phoneLabel, '手机 · 待开练')
   globalThis.__icDiag = undefined
   globalThis.__icTimeout = undefined
   globalThis.__icReply = undefined
@@ -812,12 +812,12 @@ test('首页系统连接有效但手机业务未回应时显示异常，下一�
   try {
     const p = mount(comps.index)
     await p.onShow()
-    assert.equal(p.deviceLabel, '手机通信异常')
+    assert.equal(p.deviceLabel, '手机 · 异常')
     ready = true
     t.mock.timers.tick(20000)
     await new Promise(setImmediate)
-    assert.equal(p.deviceLabel, '手机已连接')
-    assert.equal(p.phoneLabel, '等待手机更新状态')
+    assert.equal(p.deviceLabel, '手机 · 已连接')
+    assert.equal(p.phoneLabel, '手机 · 待同步')
     assert.equal(await sGet('hubOwner', ''), 'original-ic')
     assert.deepEqual(globalThis.__routes, [])
   } finally {
@@ -850,12 +850,12 @@ test('手机配对成功返回首页立即显示已连接，下一次检查失�
   online = false
   const index = mount(comps.index, { $app: app })
   await index.onShow()
-  assert.equal(index.deviceLabel, '手机已连接')
-  assert.equal(index.phoneLabel, '手机训练中')
+  assert.equal(index.deviceLabel, '手机 · 已连接')
+  assert.equal(index.phoneLabel, '手机 · 训练中')
   assert.deepEqual(paths, ['/watch/ping', '/watch/snapshot'])
   t.mock.timers.tick(10000)
   await new Promise(setImmediate)
-  assert.equal(index.deviceLabel, '手机通信异常')
+  assert.equal(index.deviceLabel, '手机 · 异常')
   assert.deepEqual(paths, ['/watch/ping', '/watch/snapshot', '/watch/snapshot'])
 })
 
@@ -873,7 +873,7 @@ test('待读取同步记录卡住时，首页仍能更新手机连接状态', as
   const index = mount(comps.index)
   index.onShow()
   await new Promise(setImmediate)
-  assert.equal(index.deviceLabel, '手机已连接')
+  assert.equal(index.deviceLabel, '手机 · 已连接')
   assert.equal(index.pendingLabel, '正在读取同步记录…')
 })
 
@@ -919,12 +919,12 @@ test('spike editTap/tapDone：键盘编辑手机 IP 并持久化到 spikeHost（
   await p.onShow()
   p.editTap()
   assert.equal(p.edit, true)
-  assert.equal(p.rows.length, 2) // '1234567890.:' 按 6 个一行
+  assert.equal(p.rows.length, 4) // '1234567890.:' 按 3 个一行的 3 列大键盘
   p.tapClearIp() // 键盘与 pair 页一致：从当前值追加编辑，先清空再输入
   for (const ch of '192.168.1.23') {
     const flat = p.rows.flat()
     const i = flat.indexOf(ch)
-    p.tapChar(Math.floor(i / 6), i % 6)
+    p.tapChar(Math.floor(i / 3), i % 3)
   }
   assert.equal(p.tgt, '192.168.1.23')
   await p.tapDone()
@@ -995,7 +995,7 @@ test('spike seqTap：连发 3 次按序记录各自耗时', async () => {
   assert.match(p.lines[0], /^×3 \d+ms \/ \d+ms \/ \d+ms$/)
 })
 
-test('spike 失败路径：网络失败记 ✗ 不炸页面，短震动；HTTP 5xx 也是"通"', async () => {
+test('spike 失败路径：网络失败记 ✕ 不炸页面，短震动；HTTP 5xx 也是"通"', async () => {
   await sSet('hubHost', '192.168.1.10')
   let mode = 'fail'
   globalThis.__velaFetch = async () => {
@@ -1005,7 +1005,7 @@ test('spike 失败路径：网络失败记 ✗ 不炸页面，短震动；HTTP 5
   const p = mount(comps.spike)
   await p.onShow()
   await p.getTap()
-  assert.match(p.lines[0], /^GET ✗ \d+ms 网络失败 connection refused$/)
+  assert.match(p.lines[0], /^GET ✕ \d+ms 网络失败 connection refused$/)
   assert.equal(p.busy, false)
   assert.ok(globalThis.__buzzes.includes('short'))
 
@@ -1084,8 +1084,8 @@ test('手机有今日安排也只更新首页状态，独立训练入口打开�
   globalThis.__velaFetch = hubFetch(null, { today: { name: '推日训练' }, others: [] }, 3)
   const p = mount(comps.index)
   await p.onShow()
-  assert.equal(p.deviceLabel, '手机已连接')
-  assert.equal(p.phoneLabel, '等待手机开始训练')
+  assert.equal(p.deviceLabel, '手机 · 已连接')
+  assert.equal(p.phoneLabel, '手机 · 待开练')
   assert.deepEqual(globalThis.__routes, [])
   await p.startTap()
   assert.deepEqual(globalThis.__routes, [{ way: 'push', uri: '/pages/pick', params: { mode: 'independent' } }])
@@ -1097,7 +1097,7 @@ test('手机断网时首页显示同步异常，本地动作单仍可独立训�
   await setJSON('hubState', { workout: null, ready: { today: READY_TODAY } })
   const p = mount(comps.index)
   await p.onShow() // __velaFetch 未注入 = 断网
-  assert.equal(p.deviceLabel, '手机未连接')
+  assert.equal(p.deviceLabel, '手机 · 离线')
   assert.match(p.phoneLabel, /同步异常/)
   const pick = mount(comps.pick, { mode: 'independent' })
   await pick.onShow()
@@ -1147,7 +1147,7 @@ test('手机已有训练仍留在首页；主动同步时手机已结束，就�
   globalThis.__velaFetch = hubFetch({ ...ACTIVE, start: Date.now() }, { today: READY_TODAY }, 1)
   const index = mount(comps.index)
   await index.onShow()
-  assert.equal(index.phoneLabel, '手机训练中')
+  assert.equal(index.phoneLabel, '手机 · 训练中')
   assert.equal(index.independentActive, false)
   assert.deepEqual(globalThis.__routes, [])
   await index.phoneTap()
@@ -1170,16 +1170,16 @@ test('index 停留首页时自动发现手机开练、结束；离开首页即�
   globalThis.__velaFetch = opts => hubFetch(active, { today: READY_TODAY }, ++calls)(opts)
   const p = mount(comps.index)
   await p.onShow()
-  assert.equal(p.phoneLabel, '等待手机开始训练')
+  assert.equal(p.phoneLabel, '手机 · 待开练')
   active = { ...ACTIVE, start: Date.now() }
   t.mock.timers.tick(10000)
   await new Promise(setImmediate)
-  assert.equal(p.phoneLabel, '手机训练中')
+  assert.equal(p.phoneLabel, '手机 · 训练中')
   assert.deepEqual(globalThis.__routes, [])
   active = null
   t.mock.timers.tick(10000)
   await new Promise(setImmediate)
-  assert.equal(p.phoneLabel, '等待手机开始训练')
+  assert.equal(p.phoneLabel, '手机 · 待开练')
   p.onHide()
   const count = calls
   t.mock.timers.tick(60000)
@@ -1414,7 +1414,7 @@ test('session2 结束与同步：endTap → 总结 → saveTap 发 finish；断�
   assert.equal(p.phase, 'summary')
   assert.equal(p.sumSets, 3)
   assert.equal(p.sumVol, 40 * 10 * 2 + 42.5 * 8)
-  assert.deepEqual(p.sumList, ['卧推  42.5×8次 ×3组'])
+  assert.deepEqual(p.sumList, [{ name: '卧推', load: '42.5×8次', sets: '3组' }])
 
   await p.saveTap()                                    // hubFetch 事件分支返回 ok → flush 成功
   assert.equal(p.saveState, 1)
@@ -1678,7 +1678,11 @@ test('session2 总结口径：列表排除热身、计时显示秒、有氧无�
   assert.equal(p.phase, 'summary')
   assert.equal(p.sumSets, 4)                           // 卧推 2 + 平板 1 + 跳绳 1（热身不算）
   assert.equal(p.sumVol, 40 * 10 * 2)                  // 计时/有氧不计体量
-  assert.deepEqual(p.sumList, ['卧推  40×10次 ×2组', '平板支撑  45秒 ×1组', '跳绳  ×1组'])
+  assert.deepEqual(p.sumList, [
+    { name: '卧推', load: '40×10次', sets: '2组' },
+    { name: '平板支撑', load: '45秒', sets: '1组' },
+    { name: '跳绳', load: '有氧', sets: '1组' }
+  ])
 })
 
 test('session2 总结 PR：比历史最佳更重即 PR（core beatsBest）', async () => {
@@ -1694,4 +1698,270 @@ test('session2 总结 PR：比历史最佳更重即 PR（core beatsBest）', asy
   await p.onInit()
   assert.equal(p.phase, 'summary')
   assert.equal(p.sumPrs, '卧推')
+})
+
+test('session v4：焦点调参、上下拖拽微调、防误触结束、总结反悔与 onBackPress 子层拦截', async () => {
+  await seedPlan()
+  const p = mount(comps.session)
+  await p.onInit()
+  if (p.guideOpen) await p.closeGuide() // 首次进入自动弹操作说明，先关掉再测主屏
+
+  // 主屏：初始无焦点；重量/次数双卡片副标签纯净（2.5 / 次数）
+  assert.equal(p.focusField, '')
+  assert.equal(p.weightStepLabel, '2.5')
+
+  // 点重量中央：第一次只聚焦，再次点击静默切换 2.5 ↔ 0.5
+  p.tapWeight()
+  assert.equal(p.focusField, 'weight')
+  assert.equal(p.weightStepLabel, '2.5')
+  p.tapWeight()
+  assert.equal(p.weightStepLabel, '0.5')
+  assert.equal(p.weightStep10, 5)
+  p.tapWeight()
+  assert.equal(p.weightStepLabel, '2.5')
+  p.tapWeight() // 切回 0.5 便于验证细调
+  assert.equal(p.weightStep10, 5)
+
+  // 左右 - / + 大按钮始终可用（先设焦点再调数）
+  const w0 = p.dispW
+  p.wPlus()
+  p.wPlus()
+  assert.equal(p.dispW, w0 + 1)
+  p.wMinus()
+  assert.equal(p.dispW, w0 + 0.5)
+
+  // 数值区原地上下拖拽（重量卡，步幅 0.5）：向上拖加值、向下拖减值，松手瞬间不误触切换步幅
+  p.focusField = ''
+  p.wTouchStart({ touches: [{ clientX: 200, clientY: 220 }] })
+  p.onDialTouchMove({ touches: [{ clientX: 200, clientY: 190 }] })
+  assert.equal(p.focusField, 'weight')
+  assert.equal(p.dispW, w0 + 1)
+  p.onDialTouchMove({ touches: [{ clientX: 200, clientY: 164 }] })
+  assert.equal(p.dispW, w0 + 1.5)
+  p.onDialTouchMove({ touches: [{ clientX: 200, clientY: 194 }] })
+  assert.equal(p.dispW, w0 + 1)
+  p.onDialTouchEnd()
+  // 刚拖完松手的尾随 click 被吞掉，不误切 0.5 ↔ 2.5
+  p.tapWeight()
+  assert.equal(p.weightStep10, 5)
+  p._dragSuppressClickUntil = 0
+
+  // 次数卡片：点按聚焦后 - / + 与上下拖拽都只改次数，不动重量
+  p.tapReps()
+  assert.equal(p.focusField, 'reps')
+  const r0 = p.dispR
+  p.rPlus()
+  assert.equal(p.dispR, r0 + 1)
+  p.rMinus()
+  assert.equal(p.dispR, r0)
+  p.rTouchStart({ touches: [{ clientX: 200, clientY: 320 }] })
+  p.onDialTouchMove({ touches: [{ clientX: 200, clientY: 290 }] })
+  assert.equal(p.dispR, r0 + 1)
+  assert.equal(p.dispW, w0 + 1)
+
+  // 向下拖拽一格：只回落次数一格，重量不变
+  p.onDialTouchMove({ touches: [{ clientX: 200, clientY: 320 }] })
+  assert.equal(p.dispR, r0)
+  assert.equal(p.dispW, w0 + 1)
+  p.onDialTouchEnd()
+  p._dragSuppressClickUntil = 0
+
+  // 横向右滑（如返回手势）：自动放弃拖拽，不误改数值
+  p.wTouchStart({ touches: [{ clientX: 100, clientY: 220 }] })
+  p.onDialTouchMove({ touches: [{ clientX: 140, clientY: 225 }] })
+  p.onDialTouchMove({ touches: [{ clientX: 140, clientY: 160 }] })
+  assert.equal(p.dispW, w0 + 1)
+  p.onDialTouchEnd()
+
+  // onBackPress：先关操作说明 → 再关本场动作目录 → 主界面放行
+  p.openGuide()
+  assert.equal(p.guideOpen, true)
+  assert.equal(p.onBackPress(), true)
+  assert.equal(p.guideOpen, false)
+  p.showActions()
+  assert.equal(p.trainingActions, true)
+  assert.ok(p.catalog.length >= 1)
+  assert.equal(p.onBackPress(), true)
+  assert.equal(p.trainingActions, false)
+  assert.equal(p.onBackPress(), false)
+
+  // requestEndTap 两段确认 + 总结页继续训练反悔
+  p.requestEndTap()
+  assert.equal(p.endConfirm, true)
+  assert.equal(p.phase, 'train')
+  p.requestEndTap()
+  assert.equal(p.phase, 'summary')
+  p.resumeTrain()
+  assert.equal(p.phase, 'train')
+
+  // 700ms 汗手双击防抖（restSec=0 连点只记一组）
+  p.s.entries[0].rs = 0
+  await p.doneTap()
+  assert.equal(p.s.entries[0].sets[0].done, true)
+  await p.doneTap()
+  assert.equal(p.s.entries[0].sets[1].done, false)
+})
+
+test('session2 v4：焦点调参（有氧按 5 秒）、两段确认结束、总结反悔与 onBackPress', async () => {
+  await sSet('hubHost', '127.0.0.1:8765')
+  await sSet('hubToken', '13572468')
+  const active = { id: 'wd', name: '调参测试', unit: 'kg', cur: 0, restSec: 60, start: Date.now(), entries: [
+    { id: 't1', name: '平板支撑', mode: 'time', restSec: 60, sets: [{ sec: 30, done: false, warmup: false }] }
+  ] }
+  globalThis.__velaFetch = hubFetch(active, null, 3, true)
+  const p = mount(comps.session2)
+  await p.onInit()
+  if (p.guideOpen) await p.closeGuide()
+
+  // 时间类动作：副标签为「秒」，次数 + 一次 = +5 秒，数值区上下拖拽一格同样 ±5 秒
+  assert.equal(p.focusField, '')
+  p.rPlus()
+  assert.equal(p.focusField, 'reps')
+  assert.equal(p.dispR, 35)
+  p.rMinus()
+  assert.equal(p.dispR, 30)
+  p.rTouchStart({ touches: [{ clientX: 200, clientY: 300 }] })
+  p.onDialTouchMove({ touches: [{ clientX: 200, clientY: 270 }] })
+  assert.equal(p.dispR, 35)
+  p.onDialTouchMove({ touches: [{ clientX: 200, clientY: 244 }] })
+  assert.equal(p.dispR, 40)
+  p.onDialTouchMove({ touches: [{ clientX: 200, clientY: 298 }] })
+  assert.equal(p.dispR, 30)
+  p.onDialTouchEnd()
+  assert.equal(p.focusField, 'reps')
+  assert.equal(p.onBackPress(), false)
+
+  // 本场动作目录：单项 → 首尾同一动作，返回键先关目录
+  p.showActions()
+  assert.equal(p.atFirstEx, true)
+  assert.equal(p.atLastEx, true)
+  assert.equal(p.onBackPress(), true)
+  assert.equal(p.trainingActions, false)
+
+  p.requestEndTap()
+  assert.equal(p.endConfirm, true)
+  assert.equal(p.phase, 'train')
+  p.requestEndTap()
+  assert.equal(p.phase, 'summary')
+  assert.equal(p.canResume, true)
+  p.resumeTrain()
+  assert.equal(p.phase, 'train')
+})
+
+test('手调数值保活：回前台刷新 / 手机快照轮询对账都不冲掉本组未记下的手调值，换组后失效', async () => {
+  // 独立训练（session.ux）：onShow → refresh 不重置手调值
+  await seedPlan()
+  const s1 = mount(comps.session)
+  await s1.onInit()
+  if (s1.guideOpen) await s1.closeGuide()
+  s1.tapWeight()
+  s1.tapWeight() // 切到 0.5 步长
+  const w0 = s1.dispW
+  s1.wPlus()
+  assert.equal(s1.dispW, w0 + 0.5)
+  assert.equal(s1._edited, true)
+  s1.onShow()
+  assert.equal(s1.dispW, w0 + 0.5)
+
+  // 手机同步（session2.ux）：10s 轮询 reconcile → refresh 不重置手调值
+  await sSet('hubHost', '127.0.0.1:8765')
+  await sSet('hubToken', '13572468')
+  const active = { id: 'wk', name: '保活测试', unit: 'kg', cur: 0, restSec: 60, start: Date.now(), entries: [
+    { id: 'e1', name: '卧推', mode: 'reps', restSec: 60, sets: [
+      { w: 20, r: 10, done: false, warmup: false },
+      { w: 20, r: 10, done: false, warmup: false }
+    ] }
+  ] }
+  globalThis.__velaFetch = hubFetch(active, null, 3, true)
+  const p = mount(comps.session2)
+  await p.onInit()
+  if (p.guideOpen) await p.closeGuide()
+  assert.equal(p.dispW, 20)
+  p.tapWeight()
+  p.tapWeight() // 切到 0.5 步长
+  p.wPlus()
+  assert.equal(p.dispW, 20.5)
+  await p.pollOnce()
+  assert.equal(p.dispW, 20.5)
+  p.tapReps()
+  p.rPlus()
+  assert.equal(p.dispR, 11)
+  await p.pollOnce()
+  assert.equal(p.dispW, 20.5)
+  assert.equal(p.dispR, 11)
+  // 完成本组 → 记入 20.5 × 11，换组后手调标记失效，下一组沿用上一组实际值
+  await p.doneTap()
+  assert.equal(p.phase, 'rest')
+  assert.equal(p._edited, false)
+  p.restSkip()
+  assert.equal(p.phase, 'train')
+  assert.equal(p.dispW, 20.5)
+  assert.equal(p.dispR, 11)
+  assert.equal(p._edited, false)
+})
+
+test('辅助页 onBackPress、pending 空态与 index 续训具体进度文案', async () => {
+  const settings = mount(comps.settings)
+  await settings.onShow()
+  assert.equal(settings.onBackPress(), false)
+  settings.openRest()
+  assert.equal(settings.onBackPress(), true)
+  assert.equal(settings.section, 'menu')
+
+  const spike = mount(comps.spike)
+  spike.editTap()
+  assert.equal(spike.edit, true)
+  assert.equal(spike.onBackPress(), true)
+  assert.equal(spike.edit, false)
+  assert.equal(spike.onBackPress(), false)
+
+  const pair = mount(comps.pair)
+  pair.stage = 'code'
+  assert.equal(pair.onBackPress(), true)
+  assert.equal(pair.stage, 'host')
+
+  const pending = mount(comps.pending)
+  await pending.onShow()
+  assert.equal(pending.hasPending, false)
+
+  await setJSON('active', {
+    id: 'a1', name: '推日', unit: 'kg', start: Date.now(), restSec: 90,
+    entries: [{ id: '0001', name: '卧推', mode: 'reps', sets: [{ w: 40, r: 10, done: true }, { w: 40, r: 10, done: false }] }]
+  })
+  const idx = mount(comps.index)
+  await idx.onShow()
+  assert.equal(idx.independentSub, '推日 · 1/2 组')
+})
+
+test('右上角用时锚定本机时钟：手机快照 start 缺失/偏移都不让时间乱跳（session2 / session）', async () => {
+  await sSet('hubHost', '127.0.0.1:8765')
+  await sSet('hubToken', '13572468')
+  const active = { id: 'wclk', name: '时钟测试', unit: 'kg', cur: 0, restSec: 60, start: Date.now() - 60000, entries: [
+    { id: 'e1', name: '卧推', mode: 'reps', restSec: 60, sets: [{ w: 20, r: 10, done: false, warmup: false }] }
+  ] }
+  globalThis.__velaFetch = hubFetch(active, null, 3, true)
+  const p = mount(comps.session2)
+  await p.onInit()
+  if (p.guideOpen) await p.closeGuide()
+  assert.match(p.elapsed, /^1:0\d$/)
+  // 手机快照里的 start 偏移 1 小时 / 缺失 → 仍沿用本地单调基线，不跳到 60:xx 也不回 0:00
+  active.start = Date.now() - 3600000
+  await p.pollOnce()
+  p.refresh()
+  assert.match(p.elapsed, /^1:0\d$/)
+  delete active.start
+  await p.pollOnce()
+  p.refresh()
+  p.tick()
+  assert.match(p.elapsed, /^1:0\d$/)
+
+  // 独立训练页：s.start 被改写也不会让 elapsed 跳变
+  await seedPlan()
+  const s = mount(comps.session)
+  await s.onInit()
+  if (s.guideOpen) await s.closeGuide()
+  s.s.start = Date.now() - 7200000
+  s.refresh()
+  assert.match(s.elapsed, /^\d+:[0-5]\d$/)
+  assert.ok(Number(s.elapsed.split(':')[0]) < 5, 'start 偏移不应让独立训练计时跳到小时级')
 })

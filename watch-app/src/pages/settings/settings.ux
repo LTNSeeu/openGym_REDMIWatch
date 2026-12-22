@@ -1,36 +1,57 @@
 <template>
   <div class="pg">
     <div class="header">
-      <text class="back" onclick="back">‹ 返回</text>
-      <text class="title">{{ section === 'rest' ? '默认休息' : (section === 'about' ? '关于' : '设置') }}</text>
+      <text class="back-circle" onclick="back">‹</text>
+      <text class="title">{{ section === 'rest' ? '默认休息' : (section === 'about' ? '关于开炼' : (section === 'guide' ? '操作说明' : '设置')) }}</text>
     </div>
-    <scroll class="list" if="{{ section === 'menu' }}">
+
+    <scroll class="list" scroll-y="true" if="{{ section === 'menu' }}">
+      <text class="group-title">训练偏好</text>
       <div class="row" onclick="openRest">
-        <text class="label">默认休息时间</text>
+        <text class="label">默认休息</text>
         <text class="value">{{ restLabel }} ›</text>
       </div>
       <div class="row" onclick="toggleVibration">
         <text class="label">休息结束振动</text>
-        <text class="value">{{ vibrate ? '开启' : '关闭' }}</text>
+        <div class="sw {{ vibrate ? 'sw-on' : 'sw-off' }}">
+          <div class="knob {{ vibrate ? 'knob-on' : 'knob-off' }}"></div>
+        </div>
       </div>
-      <div class="row" onclick="goPair"><text class="label">设备管理</text><text class="value">›</text></div>
-      <div class="row" onclick="goDiagnostics"><text class="label">连接诊断</text><text class="value">›</text></div>
-      <div class="row" onclick="goStorage"><text class="label">本地存储</text><text class="value">›</text></div>
-      <div class="row" onclick="openAbout"><text class="label">关于</text><text class="value">›</text></div>
+
+      <text class="group-title group-gap">记录与设备</text>
+      <div class="row" onclick="goStorage">
+        <text class="label">历史记录</text>
+        <text class="hist-val" if="{{ historyLabel }}">{{ historyLabel }} ›</text>
+        <text class="arrow" if="{{ !historyLabel }}">›</text>
+      </div>
+      <div class="row" onclick="goPair"><text class="label">设备管理</text><text class="arrow">›</text></div>
+      <div class="row" onclick="goDiagnostics"><text class="label">连接诊断</text><text class="arrow">›</text></div>
+      <div class="row" onclick="openGuide"><text class="label">操作说明</text><text class="arrow">›</text></div>
+      <div class="row" onclick="openAbout"><text class="label">关于开炼</text><text class="arrow">›</text></div>
     </scroll>
-    <scroll class="list" if="{{ section === 'rest' }}">
+
+    <scroll class="list" scroll-y="true" if="{{ section === 'rest' }}">
       <text class="detail">独立训练使用默认时间。动作有指定时间时优先采用。</text>
-      <div class="row" for="{{ (i, item) in options }}" onclick="chooseRest(i)">
+      <div class="row {{ restLabel === item.label ? 'row-active' : '' }}" for="{{ (i, item) in options }}" onclick="chooseRest(i)">
         <text class="label">{{ item.label }}</text>
         <text class="value" if="{{ restLabel === item.label }}">✓</text>
       </div>
     </scroll>
+
+    <scroll class="list" scroll-y="true" if="{{ section === 'guide' }}">
+      <div class="guide-card" for="{{ (i, g) in guideCards }}">
+        <text class="guide-title">{{ g.title }}</text>
+        <text class="guide-body">{{ g.body }}</text>
+      </div>
+      <text class="guide-ok" onclick="back">知道了</text>
+    </scroll>
+
     <div class="about" if="{{ section === 'about' }}">
       <image class="icon" src="/brand-icon.png"></image>
-      <text class="title">openGym 开炼</text>
-      <text class="detail">手表端 v1.0.12</text>
-      <text class="detail">源自 DuarteSantos8/openGym</text>
-      <text class="detail">AGPL-3.0 开源许可</text>
+      <text class="about-title">openGym 开炼</text>
+      <text class="detail detail-c">手表端 v1.1.0</text>
+      <text class="detail detail-c">源自 DuarteSantos8/openGym</text>
+      <text class="detail detail-c">AGPL-3.0 开源许可</text>
     </div>
     <text class="error" if="{{ message }}">{{ message }}</text>
   </div>
@@ -38,24 +59,44 @@
 
 <script>
 import router from '@system.router'
+import { buzz } from '../../js/store'
 import { getPreferences, REST_OPTIONS, savePreferences } from '../../js/preferences'
+import { readPending } from '../../js/home-sync'
+import { GUIDE_CARDS } from '../../js/guide'
 
 const restLabel = seconds => seconds === null ? '跟随动作单' : seconds === 0 ? '不休息' : seconds + ' 秒'
 
 export default {
-  data: { section: 'menu', restSec: null, restLabel: '', vibrate: true, message: '', busy: false, options: [] },
+  data: {
+    section: 'menu',
+    restSec: null,
+    restLabel: '',
+    vibrate: true,
+    message: '',
+    busy: false,
+    options: [],
+    guideCards: GUIDE_CARDS,
+    historyLabel: ''
+  },
   async onShow() {
     const prefs = await getPreferences()
     this.restSec = prefs.restSec
     this.restLabel = restLabel(prefs.restSec)
     this.vibrate = prefs.vibrate
     this.options = REST_OPTIONS.map(seconds => ({ label: restLabel(seconds) }))
+    const info = await readPending().catch(() => null)
+    const n = info ? ((info.count || 0) + (info.ungrouped || 0)) : 0
+    this.historyLabel = n > 0 ? n + ' 场待同步' : ''
   },
-  openRest() { this.section = 'rest' },
-  openAbout() { this.section = 'about' },
-  toggleVibration() { return this.update(this.restSec, !this.vibrate) },
+  openRest() { buzz('short'); this.section = 'rest' },
+  openGuide() { buzz('short'); this.section = 'guide' },
+  openAbout() { buzz('short'); this.section = 'about' },
+  toggleVibration() { buzz('short'); return this.update(this.restSec, !this.vibrate) },
   async chooseRest(i) {
-    if (i >= 0 && i < REST_OPTIONS.length && await this.update(REST_OPTIONS[i], this.vibrate)) this.section = 'menu'
+    if (i >= 0 && i < REST_OPTIONS.length && await this.update(REST_OPTIONS[i], this.vibrate)) {
+      buzz('short')
+      this.section = 'menu'
+    }
   },
   async update(seconds, vibrate) {
     if (this.busy) return false
@@ -72,25 +113,68 @@ export default {
   },
   goPair() { router.push({ uri: '/pages/pair' }) },
   goDiagnostics() { router.push({ uri: '/pages/spike' }) },
-  goStorage() { router.push({ uri: '/pages/pending', params: { storageView: '1' } }) },
+  goStorage() { router.push({ uri: '/pages/pending' }) },
   back() {
     if (this.section === 'menu') router.back()
     else { this.section = 'menu'; this.message = '' }
+  },
+  onBackPress() {
+    if (this.section !== 'menu') {
+      this.section = 'menu'
+      this.message = ''
+      return true
+    }
+    return false
   }
 }
 </script>
 
 <style>
-.pg { position: absolute; width: 432px; height: 514px; padding: 18px 22px; background-color: #000000; flex-direction: column; }
-.header { height: 59px; align-items: center; margin-bottom: 9px; }
-.back { width: 100px; height: 51px; line-height: 51px; color: #B7F35C; font-size: 20px; }
-.title { color: #F5F7F2; font-size: 29px; font-weight: bold; }
-.list { height: 382px; flex-direction: column; }
-.row { height: 55px; padding: 0 15px; margin-bottom: 8px; background-color: #151A13; border-radius: 15px; align-items: center; justify-content: space-between; }
-.label { color: #F0F4EB; font-size: 23px; }
-.value { color: #B7F35C; font-size: 19px; }
-.detail { color: #B8C3AB; font-size: 20px; lines: 2; margin: 8px 0; }
-.about { flex-direction: column; align-items: center; }
-.icon { width: 76px; height: 76px; margin: 21px 0 12px; }
-.error { color: #FFBF63; font-size: 19px; }
+.pg { position: absolute; width: 432px; height: 514px; padding: 24px 22px; background-color: #000000; flex-direction: column; }
+.header { height: 52px; flex-direction: row; align-items: center; margin-bottom: 10px; }
+.back-circle {
+  width: 48px; height: 48px; line-height: 46px; text-align: center;
+  border-radius: 24px; background-color: #19191E; color: #F5F5F7;
+  font-size: 34px; font-weight: bold;
+}
+.title { margin-left: 12px; color: #F5F5F7; font-size: 28px; font-weight: bold; lines: 1; }
+.list { width: 388px; height: 404px; flex-direction: column; }
+
+.group-title { height: 28px; line-height: 28px; margin: 6px 4px 8px 4px; font-size: 18px; font-weight: bold; color: #9A9AA2; }
+.group-gap { margin-top: 12px; }
+.row {
+  height: 66px; padding: 0 16px; margin-bottom: 10px; border-radius: 18px;
+  background-color: #101013; flex-direction: row; align-items: center; justify-content: space-between;
+}
+.row-active { background-color: #1F2910; }
+.label { color: #F5F5F7; font-size: 23px; font-weight: bold; }
+.value { color: #C9F73A; font-size: 21px; font-weight: bold; }
+.hist-val { color: #FFCA81; font-size: 19px; font-weight: bold; }
+.arrow { color: #9A9AA2; font-size: 24px; }
+
+.sw { width: 60px; height: 34px; border-radius: 17px; padding: 4px; flex-direction: row; align-items: center; }
+.sw-on { background-color: #C9F73A; justify-content: flex-end; }
+.sw-off { background-color: #36363F; justify-content: flex-start; }
+.knob { width: 26px; height: 26px; flex-direction: row; border-radius: 13px; }
+.knob-on { background-color: #0A0A0A; }
+.knob-off { background-color: #FFFFFF; }
+
+.detail { color: #9A9AA2; font-size: 20px; lines: 2; margin: 6px 4px 12px 4px; }
+.detail-c { margin: 4px 0px; text-align: center; }
+
+.guide-card {
+  width: 388px; padding: 14px 16px; margin-bottom: 10px; border: 1px solid #1E1E26;
+  border-radius: 18px; background-color: #101013; flex-direction: column;
+}
+.guide-title { font-size: 22px; font-weight: bold; color: #C9F73A; }
+.guide-body { font-size: 19px; color: #D8D8DF; line-height: 26px; margin-top: 4px; lines: 3; }
+.guide-ok {
+  width: 388px; height: 60px; line-height: 60px; margin-top: 6px; text-align: center;
+  border-radius: 18px; background-color: #C9F73A; color: #0A0A0A; font-size: 23px; font-weight: bold;
+}
+
+.about { width: 388px; flex-direction: column; align-items: center; }
+.icon { width: 76px; height: 76px; margin: 21px 0 12px 0; }
+.about-title { color: #F5F5F7; font-size: 28px; font-weight: bold; }
+.error { color: #FFCA81; font-size: 19px; }
 </style>

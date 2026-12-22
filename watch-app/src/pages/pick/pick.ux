@@ -1,26 +1,31 @@
 <template>
   <div class="pg">
-    <text class="title">选择动作单</text>
+    <div class="head">
+      <text class="back-circle" onclick="back">‹</text>
+      <text class="title">选择动作单</text>
+    </div>
+
     <div class="empty" if="{{ !routines.length }}">
       <text class="c-s">{{ emptyText }}</text>
+      <text class="btn-main empty-btn" onclick="goPair">去连接设备</text>
     </div>
+
     <scroll class="list" scroll-y="true" if="{{ routines.length }}">
-      <div class="item" for="{{ (ri, r) in routines }}" onclick="pick(ri)">
+      <div class="item {{ r.id === todayRid ? 'item-today' : '' }}" for="{{ (ri, r) in routines }}" onclick="pick(ri)">
         <text class="name">{{ r.name }}</text>
         <div class="item-meta">
-          <text class="today" if="{{ r.id === todayRid }}">今日安排</text>
+          <text class="today-badge" if="{{ r.id === todayRid }}">今日安排</text>
           <text class="meta">{{ r.exN }} 个动作</text>
           <text class="origin" if="{{ r.origin }}">{{ r.origin }}</text>
         </div>
       </div>
     </scroll>
-    <text class="btn-sec" onclick="back">返回</text>
   </div>
 </template>
 
 <script>
 import router from '@system.router'
-import { getJSON, setJSON } from '../../js/store'
+import { buzz, getJSON, setJSON } from '../../js/store'
 import { HUB_STATE_KEY, readyChoices, todayRoutineId } from '../../js/plan-choices'
 
 export default {
@@ -35,30 +40,40 @@ export default {
     if (this.mode === 'hub') {
       const choices = readyChoices(await getJSON(HUB_STATE_KEY, null))
       this.emptyText = '手表还没有手机动作单。请在手机 openGym 打开训练页，再返回手表首页刷新。'
-      this.routines = choices.map(({ id, session }) => ({
-        id, name: session.name || '未命名动作单', exN: session.entries.length
-      }))
       const today = choices.find(item => item.today)
       this.todayRid = today ? today.id : ''
+      this.routines = this.todayFirst(choices.map(({ id, session }) => ({
+        id, name: session.name || '未命名动作单', exN: session.entries.length
+      })))
       return
     }
     const plan = await getJSON('plan', null)
-    this.routines = (plan && plan.routines ? plan.routines : []).filter(r => r.ex && r.ex.length).map(r => ({
+    const list = (plan && plan.routines ? plan.routines : []).filter(r => r.ex && r.ex.length).map(r => ({
       id: r.id, name: r.name, exN: r.ex.length, origin: this.mode === 'independent' ? '电脑' : ''
     }))
     this.todayRid = plan ? todayRoutineId(plan) : ''
     if (this.mode === 'independent') {
       const choices = readyChoices(await getJSON('phonePlan', null) || await getJSON(HUB_STATE_KEY, null))
-      this.routines = this.routines.concat(choices.map(({ id, session }) => ({
-        id, name: session.name || '未命名动作单', exN: session.entries.length, origin: '手机 · 仅存手表', phonePlan: true
-      })))
+      this.routines = this.todayFirst(list.concat(choices.map(({ id, session }) => ({
+        id, name: session.name || '未命名动作单', exN: session.entries.length, origin: '手机离线', phonePlan: true
+      }))))
+    } else {
+      this.routines = this.todayFirst(list)
     }
     this.emptyText = '手表还没有本地动作单。连接电脑或手机后，回首页下载。'
+  },
+  // 今日安排置顶（保持其余顺序不变）
+  todayFirst(list) {
+    if (!this.todayRid) return list
+    const at = list.findIndex(r => r.id === this.todayRid)
+    if (at <= 0) return list
+    return [list[at]].concat(list.slice(0, at)).concat(list.slice(at + 1))
   },
   async pick(i) {
     const r = this.routines[i]
     if (!r || this.navigating) return
     this.navigating = true
+    buzz('short')
     if (this.mode === 'hub') {
       router.replace({ uri: '/pages/session2', params: { choice: r.id } })
       return
@@ -70,35 +85,58 @@ export default {
     await setJSON('startRid', r.id)
     router.replace({ uri: '/pages/session', params: { rid: r.id } })
   },
-  back() { router.back() }
+  goPair() {
+    buzz('short')
+    router.push({ uri: '/pages/pair' })
+  },
+  back() { router.back() },
+  onBackPress() {
+    this.back()
+    return true
+  }
 }
 </script>
 
 <style>
-/* 曜黑极简 OLED Mono 换肤（2026-11）：纯黑底 + 单一酸性绿强调。
- * token：底 #000000 · 容器 #101013 · 次级钮 #19191E · 强调 #C9F73A
- *        主文字 #F5F5F7 · 次级 #9A9AA2。 */
+/* 曜黑极简 OLED Mono（对齐 redmi-watch5-ux-compare-v4.html After 规格）
+ * 底 #000000 · 容器 #101013 · 次级钮 #19191E · 强调 #C9F73A
+ * 主文字 #F5F5F7 · 次级 #9A9AA2。 */
 .pg {
   position: absolute; width: 432px; height: 514px;
-  background-color: #000000; padding: 30px 24px;
+  background-color: #000000; padding: 24px 22px;
   flex-direction: column;
 }
-.title { font-size: 32px; color: #F5F5F7; font-weight: bold; margin-bottom: 14px; }
-.empty { height: 300px; flex-direction: column; }
-.c-s { font-size: 21px; color: #9A9AA2; }
-.list { height: 340px; flex-direction: column; }
+.head { width: 388px; height: 52px; flex-direction: row; align-items: center; margin-bottom: 10px; }
+.back-circle {
+  width: 48px; height: 48px; line-height: 46px; text-align: center;
+  border-radius: 24px; background-color: #19191E; color: #F5F5F7;
+  font-size: 34px; font-weight: bold;
+}
+.title { margin-left: 12px; font-size: 28px; color: #F5F5F7; font-weight: bold; }
+
+.empty { width: 388px; height: 360px; flex-direction: column; justify-content: space-between; }
+.c-s { font-size: 21px; color: #9A9AA2; line-height: 30px; margin-top: 24px; }
+.empty-btn { margin-bottom: 8px; }
+.btn-main {
+  width: 388px; height: 72px; line-height: 72px; text-align: center;
+  border-radius: 20px; background-color: #C9F73A; color: #0A0A0A;
+  font-size: 28px; font-weight: bold;
+}
+
+.list { width: 388px; height: 404px; flex-direction: column; }
 .item {
-  background-color: #101013; border-radius: 18px;
-  min-height: 76px; padding: 12px 20px; margin-bottom: 10px;
-  flex-direction: column;
+  width: 388px; padding: 14px 18px; margin-bottom: 10px;
+  border-radius: 20px; background-color: #101013;
+  border: 1px solid #1C1C22; flex-direction: column;
 }
-.item-meta { flex-direction: row; align-items: center; margin-top: 4px; }
-.today { font-size: 17px; color: #C9F73A; margin-right: 12px; }
-.name { font-size: 26px; color: #F5F5F7; font-weight: bold; lines: 2; text-overflow: ellipsis; }
-.meta { font-size: 19px; color: #9A9AA2; }
-.origin { font-size: 17px; color: #B7F35C; margin-left: 9px; }
-.btn-sec {
-  height: 58px; line-height: 58px; text-align: center;
-  background-color: #19191E; color: #F5F5F7; border-radius: 16px; font-size: 22px;
+.item-today { background-color: #1A240C; border: 2px solid #C9F73A; }
+.name { font-size: 25px; color: #F5F5F7; font-weight: bold; lines: 1; text-overflow: ellipsis; }
+.item-meta { flex-direction: row; align-items: center; margin-top: 6px; }
+.today-badge {
+  height: 28px; line-height: 28px; padding: 0 9px; margin-right: 10px;
+  border-radius: 8px; background-color: #C9F73A; color: #0A0A0A;
+  font-size: 16px; font-weight: bold;
 }
+.meta { font-size: 19px; color: #B4B4BC; }
+.origin { font-size: 17px; font-weight: bold; color: #C9F73A; margin-left: 10px; }
 </style>

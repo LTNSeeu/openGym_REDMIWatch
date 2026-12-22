@@ -1,8 +1,8 @@
 {
-  "package": "ch.duartesantos.opengym",
+  "package": "io.github.ltnseeu.opengym",
   "name": "开炼",
-  "versionName": "1.0.12",
-  "versionCode": 13,
+  "versionName": "1.1.0",
+  "versionCode": 14,
   "minPlatformVersion": 1000,
   "icon": "/icon.png",
   "deviceTypeList": ["watch"],

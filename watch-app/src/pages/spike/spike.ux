@@ -1,14 +1,17 @@
 <template>
   <div class="pg">
-    <text class="title">传输诊断</text>
+    <div class="header">
+      <text class="back-circle" onclick="back">‹</text>
+      <text class="title">传输诊断</text>
+    </div>
     <text class="tgt" onclick="editTap">{{ systemMode ? '手机系统通道' : ('手机 ' + (tgt || '(未设IP)') + ':' + PORT) }}（点此改IP）</text>
 
-    <div class="row">
+    <div class="row" if="{{ !edit }}">
       <text class="btn {{ busy ? 'off' : '' }}" onclick="getTap">GET</text>
       <text class="btn {{ busy ? 'off' : '' }}" onclick="postTap">POST</text>
       <text class="btn {{ busy ? 'off' : '' }}" onclick="seqTap">连发×3</text>
     </div>
-    <div class="row">
+    <div class="row" if="{{ !edit }}">
       <text class="btn alt {{ busy ? 'off' : '' }}" onclick="pcTap">对照PC</text>
       <text class="btn alt" onclick="systemTap">系统</text>
       <text class="btn alt" onclick="clearTap">清屏</text>
@@ -16,19 +19,20 @@
 
     <text class="msg" if="{{ !edit }}">{{ msg }}</text>
 
-    <div class="logbox {{ edit ? 'small' : '' }}" if="{{ !edit }}">
+    <div class="logbox" if="{{ !edit }}">
       <text class="ln" for="{{ (i, ln) in lines }}">{{ ln }}</text>
       <text class="ln dim" if="{{ lines.length === 0 }}">打开手机 openGym，再点 GET。最新在上。</text>
     </div>
 
+    <!-- IP 输入：与配对页一致的 3 列大数字键盘 -->
     <div class="kb" if="{{ edit }}">
-      <div class="krow" for="{{ (ri, row) in rows }}">
+      <div class="keys" for="{{ (ri, row) in rows }}">
         <text class="key" for="{{ (ci, ch) in row }}" onclick="tapChar(ri, ci)">{{ ch }}</text>
       </div>
-      <div class="krow">
-        <text class="key wide" onclick="tapBack">删除</text>
-        <text class="key wide" onclick="tapClearIp">清空</text>
-        <text class="key wide" onclick="tapDone">完成</text>
+      <div class="keys">
+        <text class="key act" onclick="tapBack">退格</text>
+        <text class="key act" onclick="tapClearIp">清空</text>
+        <text class="key act" onclick="tapDone">完成</text>
       </div>
     </div>
 
@@ -38,12 +42,13 @@
 
 <script>
 import fetch from '@system.fetch'
+import router from '@system.router'
 import { sGet, sSet, buzz } from '../../js/store'
 import { icCall, IC_HOST } from '../../js/ic'
 
 const PORT = 8765
 const MAX_LINES = 8
-const HOST_CHARS = '1234567890.:'
+const KEY_ROWS = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['.', '0', ':']]
 
 export default {
   data: {
@@ -74,6 +79,14 @@ export default {
     this.lines = []
     this.msg = ''
   },
+  back() {
+    if (this.edit) { this.edit = false; return }
+    router.back()
+  },
+  onBackPress() {
+    if (this.edit) { this.edit = false; return true }
+    return false
+  },
   systemTap() {
     if (this.busy) return
     this.systemMode = true
@@ -88,11 +101,7 @@ export default {
     buzz('short')
   },
   rebuild() {
-    const rows = []
-    for (let i = 0; i < HOST_CHARS.length; i += 6) {
-      rows.push(HOST_CHARS.slice(i, i + 6).split(''))
-    }
-    this.rows = rows
+    this.rows = KEY_ROWS
   },
   tapChar(ri, ci) {
     const ch = (this.rows[ri] || [])[ci]
@@ -155,11 +164,11 @@ export default {
     this.busy = true
     this.msg = '请求中…'
     let line
-    try { line = await fn() } catch (e) { line = label + ' ✗ ' + (e.message || '请求失败') }
+    try { line = await fn() } catch (e) { line = label + ' ✕ ' + (e.message || '请求失败') }
     this.lines = [line].concat(this.lines).slice(0, MAX_LINES)
     this.msg = ''
     this.busy = false
-    buzz(line.indexOf('✗') >= 0 ? 'short' : 'long')
+    buzz(line.indexOf('✕') >= 0 ? 'short' : 'long')
   },
   async phoneReq(method, path, body) {
     if (!this.systemMode) return this.req(method, 'http://' + this.tgt + ':' + PORT + path, body)
@@ -188,7 +197,7 @@ export default {
       const parts = []
       for (let i = 0; i < 3; i++) {
         const r = await this.phoneReq('GET', this.systemMode ? '/spike' : '/spike?t=' + Date.now(), null)
-        parts.push(mark(r) === '✓' ? String(r.ms) + 'ms' : '✗(' + r.head + ')')
+        parts.push(mark(r) === '✓' ? String(r.ms) + 'ms' : '✕(' + r.head + ')')
       }
       return (this.systemMode ? '系统 ' : '') + '×3 ' + parts.join(' / ')
     })
@@ -201,46 +210,51 @@ export default {
   }
 }
 
-function mark(r) { return r.ok ? '✓' : '✗' }
+function mark(r) { return r.ok ? '✓' : '✕' }
 function stat(r) { return r.ok ? (r.code + ' ' + r.ms + 'ms') : (r.ms + 'ms') }
 </script>
 
 <style>
-/* 曜黑极简 OLED Mono 换肤（2026-11）：纯黑底 + 单一酸性绿强调（诊断页,仅换色）。
+/* 曜黑极简 OLED Mono：纯黑底 + 单一酸性绿强调（诊断页）。
  * token：底 #000000 · 内嵌 #0A0A0E · 次级钮 #19191E · 强调 #C9F73A · 强调上墨色 #0A0A0A
  *        主文字 #F5F5F7 · 弱化 #62626A · 成功 #35D07F。 */
 .pg {
   position: absolute; width: 432px; height: 514px;
-  background-color: #000000; padding: 22px 24px;
+  background-color: #000000; padding: 14px 24px 24px 24px;
   flex-direction: column;
 }
-.title { font-size: 30px; color: #F5F5F7; font-weight: bold; margin-bottom: 8px; }
-.tgt { font-size: 22px; color: #C9F73A; margin-bottom: 12px; }
+.header { height: 48px; flex-direction: row; align-items: center; margin-bottom: 6px; }
+.back-circle {
+  width: 48px; height: 48px; line-height: 44px; text-align: center;
+  border-radius: 24px; background-color: #19191E; color: #F5F5F7;
+  font-size: 34px; font-weight: bold;
+}
+.title { margin-left: 14px; font-size: 30px; color: #F5F5F7; font-weight: bold; }
+.tgt { height: 34px; line-height: 34px; font-size: 21px; color: #C9F73A; margin-bottom: 4px; lines: 1; text-overflow: ellipsis; }
 .row { flex-direction: row; margin-bottom: 10px; }
 .btn {
-  width: 122px; height: 60px; line-height: 60px; text-align: center;
+  width: 120px; height: 56px; line-height: 56px; text-align: center;
   background-color: #C9F73A; color: #0A0A0A; font-size: 24px; font-weight: bold;
-  border-radius: 14px; margin-right: 10px;
+  border-radius: 14px; margin-right: 8px;
 }
 /* 快应用 CSS 不支持复合选择器，状态类须用独立类名（且写在基类之后） */
 .alt { background-color: #19191E; color: #F5F5F7; font-weight: normal; }
 .off { opacity: 0.4; }
 .msg { font-size: 20px; color: #35D07F; margin-bottom: 6px; }
 .logbox {
-  height: 170px; background-color: #0A0A0E; border-radius: 12px;
+  height: 158px; background-color: #0A0A0E; border-radius: 12px;
   padding: 10px 12px; margin-bottom: 8px;
   flex-direction: column;
 }
-.small { height: 40px; }
 .ln { font-size: 18px; color: #F5F5F7; margin-bottom: 4px; }
-.dim { color: #62626A; }
+.dim { color: #8E8E96; }
 .kb { flex-direction: column; }
-.krow { flex-direction: row; margin-bottom: 8px; }
+.keys { flex-direction: row; margin-bottom: 6px; }
 .key {
-  width: 56px; height: 52px; line-height: 52px; text-align: center;
-  background-color: #19191E; color: #F5F5F7; border-radius: 12px;
-  font-size: 24px; margin-right: 8px;
+  width: 120px; height: 62px; line-height: 62px; text-align: center;
+  background-color: #19191E; color: #F5F5F7; border-radius: 14px;
+  font-size: 28px; margin-right: 8px;
 }
-.wide { width: 104px; color: #C9F73A; }
-.hint { font-size: 16px; color: #62626A; }
+.act { color: #C9F73A; font-size: 22px; }
+.hint { font-size: 17px; color: #8E8E96; }
 </style>

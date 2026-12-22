@@ -1,13 +1,14 @@
 {
   "item": {
-    "id": "ch.duartesantos.opengym",
+    "id": "io.github.ltnseeu.opengym",
     "restype": "quick_app",
     "name": "开炼",
-    "description": "开炼是为REDMI Watch5适配的openGym力量训练记录工具。和电脑端配对并下载动作单后，可以直接在手表上选择训练计划，离线记录重量、次数和组间休息，重新连接原电脑后再补传训练记录。1.0.10 更新了首页，并修复了长动作单列表的滑动问题。\n\n本项目基于 Duarte Santos 的开源 openGym，适配开发中使用了 Vibe Coding（AI 辅助编程）。",
+    "description": "开炼是为REDMI Watch5适配的openGym力量训练记录工具。和电脑端配对并下载动作单后，可以直接在手表上选择训练计划，离线记录重量、次数和组间休息，重新连接原电脑后再补传训练记录。1.1.0 全面升级手表训练界面：主屏支持原地调数、本场动作目录、操作说明、历史记录，并优化休息页与总结页体验。包名已迁移至 io.github.ltnseeu.opengym（需配合同包名同签名的配套安卓端使用手机中转）。\n\n本项目基于 Duarte Santos 的开源 openGym，适配开发中使用了 Vibe Coding（AI 辅助编程）。",
     "preview": [
-      "media/home-v4.png",
-      "media/preview-routine-picker-1.0.10.png",
-      "media/training.png"
+      "media/preview-1-training.png",
+      "media/preview-2-rest.png",
+      "media/preview-3-catalog.png",
+      "media/preview-4-home.png"
     ],
     "icon": "media/brand-icon.png",
     "cover": "media/cover.png",
@@ -26,16 +27,20 @@
     },
     {
       "title": "github项目源码",
-      "url": "https://github.com/nine-orders/openGym_REDMIWatch",
+      "url": "https://github.com/LTNSeeu/openGym_REDMIWatch",
       "icon": "github-logo"
     }
   ],
   "downloads": {
     "xmrw5": {
-      "version": "1.0.12",
-      "file_name": "downloads/openGym-RedmiWatch5-LTNS-1.0.12.rpk",
-      "versionCode": 13,
+      "version": "1.1.0",
+      "file_name": "downloads/openGym-RedmiWatch5-LTNS-1.1.0.rpk",
+      "versionCode": 14,
       "updatelogs": [
+        {
+          "version": "1.1.0",
+          "content": "全面升级手表 v4 训练界面：主屏支持原地调数与增减幅度切换，新增本场动作目录、操作说明与历史记录页，并优化休息页、总结页与设置页体验。应用包名已迁移至 io.github.ltnseeu.opengym（作为独立新应用安装，旧版数据不会自动迁移；使用手机中转请配合同包名同签名的配套安卓 APK）。"
+        },
         {
           "version": "1.0.12",
           "content": "改善手机自动重连，修复配对成功返回首页后仍显示「正在连接手机」的问题。待同步记录处理较慢时，连接状态也能正常刷新。"

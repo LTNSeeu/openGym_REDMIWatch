@@ -7,7 +7,9 @@
 
 PC 服务器侧不需要任何改动。
 
-**本地 1.0.8 同步修复包已构建。** 正式 APK 的显示版本为 1.4.3，内部版本号为 30。安装文件、授权与回包缺陷、成品核验和真机记录见[手机同步修复记录](../docs/phone-sync-fix-20261126.md)。
+**1.1.0 对齐包已构建：** 配套正式 APK 已将应用 ID 对齐为 `io.github.ltnseeu.opengym`（显示版本 1.4.3，内部版本号 31，沿用原正式签名证书），与手表 1.1.0 / 14 配套使用；改包名后作为新应用安装，旧版数据不会自动迁移。
+
+**历史 1.0.8 同步修复包：** 正式 APK 的显示版本为 1.4.3，内部版本号为 30（旧包名 `ch.duartesantos.opengym`）。安装文件、授权与回包缺陷、成品核验和真机记录见[手机同步修复记录](../docs/phone-sync-fix-20261126.md)。
 
 ## 这里有什么
 
@@ -86,7 +88,7 @@ phone\
 
    （`INTERNET`/`POST_NOTIFICATIONS`/`WAKE_LOCK` 等上游已具备。）
 
-6. **包名一致性**：系统通道要求 APK 的最终 `applicationId` 与 RPK 的 `package` 一致，且使用同一证书。正式包为 `ch.duartesantos.opengym`。采用带 `.test` 后缀的 Debug APK 时，对应的 RPK 调试打包副本也应带 `.test`。
+6. **包名一致性**：系统通道要求 APK 的最终 `applicationId` 与 RPK 的 `package` 一致，且使用同一证书。正式包为 `io.github.ltnseeu.opengym`（Java 包名与 Gradle `namespace` 保持 `ch.duartesantos.opengym` 不变；构建时将 `applicationId`、`capacitor.config.json` 的 `appId` 及 `strings.xml` 中的 `package_name`、`custom_url_scheme` 设为 `io.github.ltnseeu.opengym`）。采用带 `.test` 后缀的 Debug APK 时，对应的 RPK 调试打包副本也应带 `.test`。
 7. **构建 APK**：使用 JDK 21，以 `VITE_MOBILE=1` 构建 Vite 移动资源到 `dist-mobile`，再执行 `npx cap sync android` 并构建对应 Gradle 变体。1.0.7 正式包使用 `:app:assembleSideloadRelease`。细节见[安卓 hub 交接文档](../docs/android-hub.md)。
 
 ## 生成手表 rpk 的调试签名材料
