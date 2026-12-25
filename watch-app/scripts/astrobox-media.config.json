@@ -9,37 +9,65 @@
   },
   "cover": {
     "output": "cover.png",
-    "primary": "watch-app/emu-v4-shots/02-nav-train.png",
-    "secondary": "watch-app/emu-v4-shots/08-rest-new.png"
+    "primary": "watch-app/emu-v4-shots/41-train-set3.png",
+    "secondary": "watch-app/emu-v4-shots/129-rest2.png"
   },
   "previews": [
     {
       "output": "preview-1-training.png",
-      "capture": "watch-app/emu-v4-shots/02-nav-train.png",
-      "badge": "v4 训练主屏",
-      "title": "主屏原地调数，抬腕即记",
-      "subtitle": "直接调整重量与次数，单手完成本组记录"
+      "capture": "watch-app/emu-v4-shots/41-train-set3.png",
+      "layout": "center",
+      "title": "抬腕调数，\n单手完成本组",
+      "subtitle": "主屏原地微调重量与次数，表冠顺滑切换"
     },
     {
       "output": "preview-2-rest.png",
-      "capture": "watch-app/emu-v4-shots/08-rest-new.png",
-      "badge": "组间休息",
-      "title": "自动计时，预告下一组",
-      "subtitle": "支持一键 +30 秒或跳过休息，节奏不打断"
+      "capture": "watch-app/emu-v4-shots/129-rest2.png",
+      "layout": "split-left",
+      "title": "组间自动休息，\n下一组提前看",
+      "subtitle": "倒计时进度一目了然，训练节奏随时可控",
+      "callouts": [
+        {
+          "title": "自动倒计时",
+          "desc": "完成本组即刻计时\n进度条直观可见"
+        },
+        {
+          "title": "预告下一组",
+          "desc": "提前显示下组动作\n重量与目标次数"
+        },
+        {
+          "title": "一键延停",
+          "desc": "支持 +30 秒或跳过\n节奏完全自己掌控"
+        }
+      ]
     },
     {
       "output": "preview-3-catalog.png",
-      "capture": "watch-app/emu-v4-shots/03-catalog-top.png",
-      "badge": "本场动作目录",
-      "title": "全局进度，随时切换动作",
-      "subtitle": "清晰呈现已完成组数，灵活调整训练顺序"
+      "capture": "watch-app/emu-v4-shots/42-catalog-top.png",
+      "layout": "zoom-bottom",
+      "title": "本场动作目录，\n进度一目了然",
+      "subtitle": "全局查看各动作完成组数，随时切项调整顺序"
     },
     {
-      "output": "preview-4-home.png",
-      "capture": "watch-app/emu-v4-shots/01-fresh-home.png",
-      "badge": "离线与同步",
-      "title": "手表独立记组，重连自动补传",
-      "subtitle": "断网照常训练，支持待同步记录状态追踪"
+      "output": "preview-4-summary.png",
+      "capture": "watch-app/emu-v4-shots/72-s2-saved.png",
+      "layout": "cards-bottom",
+      "title": "练完即刻总结，\n离线也能自动同步",
+      "subtitle": "自动核算总容量与 PR，重连设备无缝补传",
+      "steps": [
+        {
+          "title": "离线记组",
+          "desc": "不带手机也能独立记录"
+        },
+        {
+          "title": "自动判 PR",
+          "desc": "完成即汇总容量与纪录"
+        },
+        {
+          "title": "重连补传",
+          "desc": "连回设备自动同步入库"
+        }
+      ]
     }
   ]
 }
