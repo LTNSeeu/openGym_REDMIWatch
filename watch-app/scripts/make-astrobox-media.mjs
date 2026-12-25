@@ -26,8 +26,8 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const COVER_W = 1200;
 const COVER_H = 800;
 const COVER_MAX_BYTES = 600_000;
-const PREVIEW_W = 800;
-const PREVIEW_H = 1040;
+const PREVIEW_W = 1000;
+const PREVIEW_H = 1080;
 
 function parseArgs(argv) {
   const opts = {
@@ -530,94 +530,419 @@ function buildCoverHtml({ brand, version, iconUri, primaryUri, secondaryUri }) {
 </html>`;
 }
 
-function buildPreviewHtml({ brand, version, item, captureUri }) {
+function escapeMultiline(str = '') {
+  return escapeHtml(str).replaceAll('\n', '<br />');
+}
+
+function matteWatchMarkup({ screenUri, sizeClass, showTopStrap = true, showBottomStrap = true }) {
+  return `
+    <div class="m-watch ${sizeClass}">
+      ${showTopStrap ? '<div class="m-strap m-strap-top"></div>' : ''}
+      <div class="m-body">
+        <div class="m-crown"></div>
+        <div class="m-bezel">
+          <div class="m-inner">
+            <div class="m-screen">
+              <img src="${screenUri}" alt="REDMI Watch 5 模拟器实机截图" />
+            </div>
+          </div>
+        </div>
+      </div>
+      ${showBottomStrap ? '<div class="m-strap m-strap-bottom"></div>' : ''}
+    </div>`;
+}
+
+function buildPreviewHtml({ item, captureUri, index, total }) {
+  const stepLabel = `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+  const layout = item.layout || 'center';
+
+  let bodyHtml = '';
+  if (layout === 'split-left') {
+    const callouts = (item.callouts || [])
+      .map(
+        (c, idx) => `
+        <div class="callout-item">
+          <div class="callout-head">
+            <span class="num-dot">${idx + 1}</span>
+            <span class="callout-title">${escapeHtml(c.title)}</span>
+          </div>
+          <div class="callout-desc">${escapeMultiline(c.desc)}</div>
+        </div>`
+      )
+      .join('');
+    bodyHtml = `
+      <div class="split-row">
+        <div class="callout-col">${callouts}</div>
+        <div class="watch-col">
+          ${matteWatchMarkup({ screenUri: captureUri, sizeClass: 'mw-split', showTopStrap: true, showBottomStrap: true })}
+        </div>
+      </div>`;
+  } else if (layout === 'zoom-bottom') {
+    bodyHtml = `
+      <div class="zoom-wrap">
+        ${matteWatchMarkup({ screenUri: captureUri, sizeClass: 'mw-zoom', showTopStrap: true, showBottomStrap: true })}
+      </div>`;
+  } else if (layout === 'cards-bottom') {
+    const steps = (item.steps || [])
+      .map(
+        (s, idx) => `
+        <div class="step-card">
+          <div class="step-top">
+            <span class="num-dot sm">${idx + 1}</span>
+            <span class="step-title">${escapeHtml(s.title)}</span>
+          </div>
+          <div class="step-desc">${escapeHtml(s.desc)}</div>
+        </div>`
+      )
+      .join('');
+    bodyHtml = `
+      <div class="cards-layout">
+        <div class="cards-watch-wrap">
+          ${matteWatchMarkup({ screenUri: captureUri, sizeClass: 'mw-cards', showTopStrap: true, showBottomStrap: false })}
+        </div>
+        <div class="step-cards-row">${steps}</div>
+      </div>`;
+  } else {
+    bodyHtml = `
+      <div class="center-wrap">
+        ${matteWatchMarkup({ screenUri: captureUri, sizeClass: 'mw-center', showTopStrap: true, showBottomStrap: true })}
+      </div>`;
+  }
+
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <style>
-    ${sharedCss()}
-    .preview-stage {
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090b08;
+      font-family: "MiSans", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      color: #ffffff;
+      -webkit-font-smoothing: antialiased;
+    }
+    .p-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: space-between;
-      padding: 50px 56px 40px;
       background:
-        radial-gradient(circle at 50% 60%, rgba(255, 166, 84, 0.20) 0%, rgba(255, 138, 56, 0.06) 36%, rgba(11, 12, 15, 0) 68%),
-        linear-gradient(180deg, #13151a 0%, #0a0b0e 100%);
+        radial-gradient(circle at 50% 62%, rgba(188, 240, 48, 0.14) 0%, rgba(140, 190, 32, 0.05) 36%, rgba(9, 11, 8, 0) 68%),
+        linear-gradient(180deg, #10140d 0%, #090b08 55%, #070906 100%);
     }
-    .header {
-      position: relative;
-      z-index: 3;
+    .top-accent {
+      width: 100%;
+      height: 5px;
+      background: linear-gradient(90deg, #9dd61c 0%, #c6f432 50%, #9dd61c 100%);
+      flex: 0 0 auto;
+    }
+    .p-header {
+      width: 100%;
+      padding: 52px 56px 0;
       text-align: center;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
+      position: relative;
+      z-index: 4;
+      flex: 0 0 auto;
     }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 18px;
-      border-radius: 999px;
-      background: rgba(255, 179, 109, 0.14);
-      border: 1px solid rgba(255, 179, 109, 0.34);
-      color: #ffb36d;
-      font-size: 19px;
+    .step-label {
+      font-size: 20px;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.24em;
+      color: #c6f432;
+      font-variant-numeric: tabular-nums;
     }
-    .title {
-      font-size: 44px;
+    .p-title {
+      font-size: 56px;
       font-weight: 800;
-      line-height: 1.2;
+      line-height: 1.22;
       color: #ffffff;
       letter-spacing: 0.01em;
     }
-    .subtitle {
-      font-size: 22px;
+    .p-subtitle {
+      font-size: 24px;
       font-weight: 500;
       line-height: 1.4;
-      color: #a9aaa4;
-      max-width: 640px;
+      color: #9ba394;
     }
-    .device-wrap {
+
+    /* Clean Matte REDMI Watch 5 Hardware Frame (zero glass overlay over screen) */
+    .m-watch {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .m-strap {
+      width: 60%;
+      height: 74px;
+      background: linear-gradient(90deg, #9da2aa 0%, #cfd3d9 22%, #e4e7ec 50%, #cfd3d9 78%, #9da2aa 100%);
+      position: relative;
+      z-index: 1;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    }
+    .m-strap-top {
+      border-radius: 26px 26px 0 0;
+      margin-bottom: -16px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(0, 0, 0, 0.16) 100%),
+        linear-gradient(90deg, #9da2aa 0%, #cfd3d9 22%, #e4e7ec 50%, #cfd3d9 78%, #9da2aa 100%);
+    }
+    .m-strap-bottom {
+      border-radius: 0 0 26px 26px;
+      margin-top: -16px;
+      background:
+        linear-gradient(0deg, rgba(0, 0, 0, 0.24) 0%, rgba(0, 0, 0, 0.08) 100%),
+        linear-gradient(90deg, #9da2aa 0%, #cfd3d9 22%, #e4e7ec 50%, #cfd3d9 78%, #9da2aa 100%);
+    }
+    .m-body {
       position: relative;
       z-index: 2;
-      margin: -6px 0;
     }
-    .size-preview .rw5-strap-svg {
-      width: 312px;
-      height: 86px;
+    .m-crown {
+      position: absolute;
+      right: -13px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 14px;
+      height: 68px;
+      border-radius: 3px 6px 6px 3px;
+      background:
+        repeating-linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.52) 0px,
+          rgba(255, 255, 255, 0.52) 2px,
+          rgba(55, 60, 68, 0.55) 2px,
+          rgba(55, 60, 68, 0.55) 5px
+        ),
+        linear-gradient(90deg, #a8aeb7 0%, #e4e8ee 48%, #9096a0 100%);
+      box-shadow: 3px 4px 12px rgba(0, 0, 0, 0.55);
+      z-index: 1;
     }
-    .size-preview .rw5-screen {
-      width: 416px;
-      height: 495px;
-    }
-    .bottom-bar {
+    .m-bezel {
       position: relative;
-      z-index: 3;
+      z-index: 2;
+      padding: 12px;
+      border-radius: 88px;
+      background: linear-gradient(155deg, #d7dbe0 0%, #b7bcc4 48%, #9ca2ab 100%);
+      box-shadow:
+        0 28px 64px rgba(0, 0, 0, 0.72),
+        0 8px 20px rgba(0, 0, 0, 0.45),
+        inset 0 1px 2px rgba(255, 255, 255, 0.65),
+        inset 0 -1px 2px rgba(40, 44, 52, 0.45);
+    }
+    .m-inner {
+      padding: 16px;
+      border-radius: 76px;
+      background: #040405;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+    .m-screen {
+      overflow: hidden;
+      border-radius: 60px;
+      background: #000000;
+    }
+    .m-screen img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Layout 1: Centered full watch (1:1 native 432x514 pixels) */
+    .center-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-bottom: 18px;
+    }
+    .mw-center .m-screen {
+      width: 432px;
+      height: 514px;
+    }
+    .mw-center .m-strap {
+      height: 70px;
+    }
+
+    /* Layout 2: Split left callouts + right watch */
+    .split-row {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 64px 24px 64px;
+      gap: 72px;
+    }
+    .callout-col {
+      width: 256px;
+      display: flex;
+      flex-direction: column;
+      gap: 38px;
+    }
+    .callout-item {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .callout-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .num-dot {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: #c6f432;
+      color: #0b0e07;
+      font-size: 19px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+    }
+    .num-dot.sm {
+      width: 28px;
+      height: 28px;
+      font-size: 16px;
+    }
+    .callout-title {
+      font-size: 29px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .callout-desc {
+      padding-left: 48px;
+      font-size: 20px;
+      line-height: 1.5;
+      color: #9ba394;
+    }
+    .watch-col {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mw-split .m-screen {
+      width: 410px;
+      height: 488px;
+    }
+    .mw-split .m-strap {
+      height: 62px;
+    }
+
+    /* Layout 3: Larger hero watch centered cleanly with balanced straps */
+    .zoom-wrap {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 0 28px;
+    }
+    .mw-zoom .m-screen {
+      width: 472px;
+      height: 562px;
+      border-radius: 66px;
+    }
+    .mw-zoom .m-bezel {
+      border-radius: 96px;
+    }
+    .mw-zoom .m-inner {
+      border-radius: 84px;
+    }
+    .mw-zoom .m-strap {
+      height: 52px;
+    }
+
+    /* Layout 4: Watch + 3 clean bottom feature cards (zero overlap on screen) */
+    .cards-layout {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 42px;
+      padding: 30px 44px 36px;
+    }
+    .cards-watch-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mw-cards .m-screen {
+      width: 396px;
+      height: 471px;
+      border-radius: 56px;
+    }
+    .mw-cards .m-bezel {
+      padding: 10px;
+      border-radius: 80px;
+    }
+    .mw-cards .m-inner {
+      padding: 14px;
+      border-radius: 70px;
+    }
+    .mw-cards .m-strap {
+      height: 56px;
+    }
+    .step-cards-row {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      position: relative;
+      z-index: 4;
+    }
+    .step-card {
+      background: rgba(24, 28, 22, 0.92);
+      border: 1px solid rgba(198, 244, 50, 0.16);
+      border-radius: 22px;
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    }
+    .step-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .step-title {
+      font-size: 24px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .step-desc {
       font-size: 18px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      color: #777975;
+      line-height: 1.4;
+      color: #9ba394;
     }
   </style>
 </head>
 <body>
-  <div class="stage preview-stage">
-    <div class="grid-overlay"></div>
-    <div class="header">
-      <div class="badge">${escapeHtml(item.badge || brand.name || '开炼')}</div>
-      <div class="title">${escapeHtml(item.title || '')}</div>
-      <div class="subtitle">${escapeHtml(item.subtitle || '')}</div>
+  <div class="p-stage">
+    <div class="top-accent"></div>
+    <div class="p-header">
+      <div class="step-label">${stepLabel}</div>
+      <div class="p-title">${escapeMultiline(item.title || '')}</div>
+      <div class="p-subtitle">${escapeHtml(item.subtitle || '')}</div>
     </div>
-    <div class="device-wrap">
-      ${watchMarkup({ screenUri: captureUri, sizeClass: 'size-preview', showStraps: true, showCrown: true })}
-    </div>
-    <div class="bottom-bar">${escapeHtml(brand.name || '开炼')} · ${escapeHtml(brand.device || 'REDMI WATCH 5')} · v${escapeHtml(version)}</div>
+    ${bodyHtml}
   </div>
 </body>
 </html>`;
@@ -855,10 +1180,10 @@ function main() {
         const captureUri = toDataUri(resolveRepoPath(item.capture));
         const outPath = path.join(opts.outDir, item.output || `preview-${i + 1}.png`);
         const html = buildPreviewHtml({
-          brand: config.brand || {},
-          version,
           item,
           captureUri,
+          index: i,
+          total: config.previews.length,
         });
         renderHtmlToPng({
           browser,
